@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pipoco tiro ao alvo</title>
+<meta name="claude:search" content="Jogo 3D de tiro ao alvo para celular, em português, numa feira no meio de um trigal. O jogador abre a mira, espera o centro do alvo passar pela cruz e atira na hora certa, em cinco distâncias. As moedas compram armas de brinquedo com atributos diferentes. Arcade, mobile shooting range, carnival game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b97a8">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="intro">
+<canvas id="tela"></canvas>
+
+<div id="luneta" aria-hidden="true">
+  <svg viewBox="-100 -100 200 200">
+    <circle r="97" class="aro"/>
+    <path d="M-92 0H-12M12 0H92M0 -92V-12M0 12V92M-50 -5V5M50 -5V5M-5 -50H5M-5 50H5"/>
+    <circle r="2.4" class="ponto"/>
+  </svg>
+</div>
+
+<header id="topo">
+  <div class="ficha"><i class="moeda"></i><b id="moedas">0</b></div>
+  <div class="ficha" id="combo" hidden></div>
+  <button id="abrirLoja" class="ficha">Loja</button>
+</header>
+
+<div id="aviso" role="status" aria-live="polite"></div>
+<div id="premio" aria-hidden="true"></div>
+
+<section id="intro">
+  <h1>Pipoco</h1>
+  <p id="carregando">Montando a feira…</p>
+  <button id="jogar" class="grande" hidden>Jogar</button>
+</section>
+
+<footer id="controles">
+  <div id="distancias" role="group" aria-label="Distância do alvo"></div>
+  <div class="acoes">
+    <button id="mirar" class="grande claro">Mirar</button>
+    <button id="atirar" class="grande"><span>Atirar</span></button>
+  </div>
+</footer>
+
+<section id="loja" hidden aria-label="Loja de armas">
+  <button id="fecharLoja" class="ficha">Voltar</button>
+  <button id="anterior" class="seta" aria-label="Arma anterior">‹</button>
+  <button id="proxima" class="seta" aria-label="Próxima arma">›</button>
+  <div class="painel">
+    <h2 id="nomeArma"></h2>
+    <p id="textoArma"></p>
+    <dl id="atributos"></dl>
+    <button id="comprar" class="grande"></button>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/armas.js"></script>
+<script src="js/mundo.js"></script>
+<script src="js/som.js"></script>
+<script src="js/jogo.js"></script>
+</body>
+</html>
