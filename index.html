@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Pipoco tiro ao alvo</title>
-<meta name="claude:search" content="Jogo 3D de tiro ao alvo para celular, em português, numa feira no meio de um trigal. O jogador abre a mira, espera o centro do alvo passar pela cruz e atira na hora certa, em cinco distâncias. As moedas compram armas de brinquedo com atributos diferentes. Arcade, mobile shooting range, carnival game.">
+<meta name="claude:search" content="Jogo 3D de tiro ao alvo para celular, em português. O jogador abre a mira, espera o centro passar pela cruz e atira na hora certa. São cinco mapas com mecânicas próprias (parado, maré, vento, fantasmas e meteoros), 30 fases com estrelas e 11 armas de brinquedo com poderes. Arcade, mobile shooting range, carnival game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2b97a8">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="intro">
+<body data-tela="intro">
 <canvas id="tela"></canvas>
 
 <div id="luneta" aria-hidden="true">
@@ -23,10 +23,17 @@
 
 <header id="topo">
   <div class="ficha"><i class="moeda"></i><b id="moedas">0</b></div>
+  <div class="ficha" id="totalEstrelas"></div>
   <div class="ficha" id="combo" hidden></div>
   <button id="abrirLoja" class="ficha">Loja</button>
+  <button id="sair" class="ficha">Mapas</button>
 </header>
 
+<div id="missao">
+  <div class="linha"><span id="mNome"></span><b id="mResta"></b></div>
+  <div class="barra"><i id="mBarra"></i><span id="mMetas"></span></div>
+</div>
+<div id="vento" hidden><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M2 8H22V1L39 12L22 23V16H2Z"/></svg><b id="vForca"></b></div>
 <div id="aviso" role="status" aria-live="polite"></div>
 <div id="premio" aria-hidden="true"></div>
 
@@ -44,13 +51,35 @@
   </div>
 </footer>
 
-<section id="loja" hidden aria-label="Loja de armas">
-  <button id="fecharLoja" class="ficha">Voltar</button>
-  <button id="anterior" class="seta" aria-label="Arma anterior">‹</button>
-  <button id="proxima" class="seta" aria-label="Próxima arma">›</button>
+<section id="mapas" aria-label="Mapas e fases">
+  <button id="mapaAnterior" class="seta esq" aria-label="Mapa anterior">‹</button>
+  <button id="mapaProximo" class="seta dir" aria-label="Próximo mapa">›</button>
   <div class="painel">
-    <h2 id="nomeArma"></h2>
+    <h2 id="nomeMapa"></h2>
+    <p id="textoMapa"></p>
+    <div id="fases"></div>
+    <button id="treino" class="grande claro">Treino livre</button>
+  </div>
+</section>
+
+<section id="fim" aria-label="Resultado da fase">
+  <div class="painel">
+    <h2 id="fimTitulo"></h2>
+    <div id="fimEstrelas"></div>
+    <p id="fimTexto"></p>
+    <button id="fimProxima" class="grande"></button>
+    <div class="dupla"><button id="fimRepetir" class="grande claro">Repetir</button><button id="fimMapas" class="grande claro">Mapas</button></div>
+  </div>
+</section>
+
+<section id="loja" aria-label="Loja de armas">
+  <button id="fecharLoja" class="ficha">Voltar</button>
+  <button id="anterior" class="seta esq" aria-label="Arma anterior">‹</button>
+  <button id="proxima" class="seta dir" aria-label="Próxima arma">›</button>
+  <div class="painel">
+    <div class="linha"><h2 id="nomeArma"></h2><span id="contaArma"></span></div>
     <p id="textoArma"></p>
+    <p id="poderArma"></p>
     <dl id="atributos"></dl>
     <button id="comprar" class="grande"></button>
   </div>
@@ -59,6 +88,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/armas.js"></script>
 <script src="js/mundo.js"></script>
+<script src="js/mapas.js"></script>
 <script src="js/som.js"></script>
 <script src="js/jogo.js"></script>
 </body>

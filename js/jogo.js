@@ -1,28 +1,32 @@
 {
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), corpo = document.body;
 const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const num = n => n.toLocaleString('pt-BR');
+const icones = n => [1, 2, 3].map(i => i <= n ? '<b>★</b>' : '★').join('');
 
 // ---------- Progresso (fica neste aparelho) ----------
 const CHAVE = 'pipoco.v1';
-const prog = { moedas: 0, armas: ['estalinho'], arma: 'estalinho', dist: 0 };
+const prog = { moedas: 0, armas: ['estalinho'], arma: 'estalinho', dist: 0, mapa: 0, estrelas: {} };
 try {
   const s = JSON.parse(localStorage.getItem(CHAVE)) || {};
   if (Number.isFinite(s.moedas) && s.moedas >= 0) prog.moedas = Math.floor(s.moedas);
   if (Array.isArray(s.armas)) prog.armas = ARMAS.filter(a => !a.preco || s.armas.includes(a.id)).map(a => a.id);
   if (prog.armas.includes(s.arma)) prog.arma = s.arma;
   if (DISTANCIAS[s.dist]) prog.dist = s.dist;
+  if (MAPAS[s.mapa]) prog.mapa = s.mapa;
+  for (const m of MAPAS) m.fases.forEach((_, i) => { const k = m.id + i, v = s.estrelas?.[k]; if (v >= 1 && v <= 3) prog.estrelas[k] = Math.floor(v); });
 } catch {}
 const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(prog)); } catch {} };
+const total = () => Object.values(prog.estrelas).reduce((a, b) => a + b, 0);
+const mapaAberto = i => total() >= MAPAS[i].estrelas;
+if (!mapaAberto(prog.mapa)) prog.mapa = 0;
 
 // ---------- 3D ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('tela'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; // sombras calculadas uma vez só
-const mundo = criarMundo(), { cena, alvos } = mundo;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 const cam = new THREE.PerspectiveCamera(60, 1, .3, 1000);
-cam.position.copy(OLHO); cam.rotation.order = 'YXZ'; cena.add(cam);
+cam.position.copy(OLHO); cam.rotation.order = 'YXZ';
 
 const vitrine = new THREE.Scene(), camLoja = new THREE.PerspectiveCamera(42, 1, .1, 30);
 vitrine.add(new THREE.HemisphereLight('#ffffff', '#a07a6a', .75));
@@ -37,17 +41,37 @@ function ajustar() {
   renderer.setSize(largura, altura, false);
   baseFov = asp < 1 ? 60 : 44;
   cam.aspect = camLoja.aspect = asp;
-  if (asp < 1) { camLoja.position.set(0, .1, Math.max(3.4, 2.35 / asp)); camLoja.clearViewOffset(); camLoja.setViewOffset(largura, altura, 0, altura * .22, largura, altura); }
+  if (asp < 1) { camLoja.position.set(0, .1, Math.max(3.4, 2.35 / asp)); camLoja.setViewOffset(largura, altura, 0, altura * .24, largura, altura); }
   else { camLoja.position.set(0, .15, 2.9); camLoja.setViewOffset(largura, altura, largura * .24, 0, largura, altura); }
   camLoja.updateProjectionMatrix();
 }
 addEventListener('resize', ajustar); ajustar();
 
 // ---------- Estado ----------
+let mundo, iMapa = -1, tela = 'intro', voltarPara = 'mapas';
 let arma, fis, modelo, mirando = false, abertura = 0, recarga = 0, combo = 0, coice = 0, coiceArma = 0;
-let fase = Math.random() * 6, tempo = 0, yaw = 0, pitch = 0, voando = null, modeloLoja, idxLoja = 0, jogando = false;
+let fase = Math.random() * 6, tempo = 0, yaw = 0, pitch = 0, voando = null, modeloLoja, idxLoja = 0;
+let dist = prog.dist, vento = 0, lento = 0, desafio = null; // desafio = fase em andamento; null = treino livre
 const tan = Math.tan, rad = Math.PI / 180;
 const direcao = a => { const v = a.centro.clone().sub(OLHO); return [Math.atan2(-v.x, -v.z), Math.atan2(v.y, Math.hypot(v.x, v.z))]; };
+const pedacos = [], geoConfete = new THREE.PlaneGeometry(1, .7);
+
+function irPara(t) {
+  if (t !== 'jogo') soltarMira();
+  tela = t; corpo.dataset.tela = t; corpo.classList.toggle('emfase', !!desafio); placar();
+}
+
+function carregarMapa(i) {
+  if (i === iMapa) return;
+  limparTiro();
+  if (mundo) { mundo.cena.remove(cam); mundo.descartar(); }
+  iMapa = i; mundo = criarMundo(MAPAS[i]); mundo.cena.add(cam);
+  renderer.shadowMap.needsUpdate = true; // sombras calculadas uma vez por mapa
+}
+function limparTiro() {
+  if (voando) voando.balas.forEach(b => mundo.cena.remove(b.m)); voando = null;
+  pedacos.forEach(p => mundo.cena.remove(p.m)); pedacos.length = 0;
+}
 
 function equipar(id) {
   arma = ARMAS.find(a => a.id === id); fis = fisica(arma); prog.arma = id;
@@ -58,18 +82,29 @@ function equipar(id) {
 }
 
 function escolher(i) {
-  prog.dist = i; salvar();
+  dist = i; if (!desafio) { prog.dist = i; salvar(); }
   [...$('distancias').children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
 }
-$('distancias').innerHTML = DISTANCIAS.map(d => `<button>${d.m} m<small><i class="moeda"></i>${d.valor}</small></button>`).join('');
-[...$('distancias').children].forEach((b, i) => b.addEventListener('click', () => { Som.ligar(); escolher(i); }));
+const pagar = v => Math.round(v * MAPAS[iMapa].premio * (arma.poder === 'cofre' ? 1.5 : 1));
+function botoesDistancia() {
+  $('distancias').innerHTML = DISTANCIAS.map(d => `<button>${d.m} m<small><i class="moeda"></i>${pagar(d.valor)}</small></button>`).join('');
+  [...$('distancias').children].forEach((b, i) => b.addEventListener('click', () => { Som.ligar(); if (!voando) escolher(i); }));
+  escolher(dist);
+}
 
+function sortearVento() {
+  const v = MAPAS[iMapa].vento; $('vento').hidden = !v; if (!v) { vento = 0; return; }
+  const n = 1 + Math.floor(Math.random() * 5), lado = Math.random() < .5 ? -1 : 1; vento = lado * n / 5;
+  $('vento').firstElementChild.style.transform = lado < 0 ? 'scaleX(-1)' : ''; $('vForca').textContent = 'Vento ' + n;
+}
+
+const bonus = c => Math.min(50, Math.max(0, c - 1) * 10);
 function placar() {
   $('moedas').textContent = num(prog.moedas);
-  $('combo').hidden = combo < 2; $('combo').textContent = `${combo} seguidos +${bonus(combo)}%`;
-  $('abrirLoja').textContent = ARMAS.some(a => !prog.armas.includes(a.id) && a.preco <= prog.moedas) ? 'Loja: dá pra comprar' : 'Loja';
+  $('totalEstrelas').innerHTML = `<i>★</i><b>${total()}</b>`;
+  $('combo').hidden = combo < 2; $('combo').textContent = `${combo}x +${bonus(combo)}%`;
+  $('abrirLoja').classList.toggle('novo', ARMAS.some(a => !prog.armas.includes(a.id) && a.preco <= prog.moedas));
 }
-const bonus = c => Math.min(50, Math.max(0, c - 1) * 10);
 
 let tAviso;
 function avisar(t, ms = 2600) { $('aviso').textContent = t; $('aviso').classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => $('aviso').classList.remove('on'), ms); }
@@ -79,57 +114,140 @@ function mostrarPremio(fala, valor) {
   p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
 }
 
-// ---------- Mirar e atirar ----------
-function mirar(v = !mirando) {
-  if (!jogando || !$('loja').hidden) return;
-  mirando = v; if (v) { fase = Math.random() * 6; Som.mira(); }
-  document.body.classList.toggle('mirando', v);
-  $('mirar').textContent = v ? 'Soltar' : 'Mirar'; $('mirar').classList.toggle('on', v);
+// ---------- Mapas e fases ----------
+const faseAberta = (m, i) => mapaAberto(m) && (i === 0 || prog.estrelas[MAPAS[m].id + (i - 1)] > 0);
+function mostrarMapa(i) {
+  desafio = null; combo = 0; carregarMapa((i + MAPAS.length) % MAPAS.length);
+  const m = MAPAS[iMapa], aberto = mapaAberto(iMapa);
+  if (aberto) { prog.mapa = iMapa; salvar(); }
+  $('nomeMapa').textContent = m.nome;
+  const falta = m.estrelas - total();
+  $('textoMapa').textContent = m.mecanica + (aberto ? '' : ` Junte mais ${falta} ${falta === 1 ? 'estrela' : 'estrelas'} para abrir.`);
+  $('fases').innerHTML = m.fases.map((f, k) => `<button ${faseAberta(iMapa, k) ? '' : 'disabled'} aria-label="Fase ${k + 1}, ${MODOS[f[0]].nome}, ${prog.estrelas[m.id + k] || 0} de 3 estrelas">${k + 1}<small>${MODOS[f[0]].nome}</small><span class="est">${icones(prog.estrelas[m.id + k] || 0)}</span></button>`).join('');
+  [...$('fases').children].forEach((b, k) => b.addEventListener('click', () => { Som.ligar(); iniciarFase(k); }));
+  $('treino').disabled = !aberto; $('treino').textContent = aberto ? `Treino livre ×${m.premio.toLocaleString('pt-BR')}` : 'Mapa fechado';
+  irPara('mapas');
 }
 
-const caixinha = new THREE.Vector3();
+function entrar() {
+  limparTiro(); combo = 0; recarga = 0; mundo.alvos.forEach(a => { a.encolhe = 1; });
+  sortearVento(); irPara('jogo'); [yaw, pitch] = direcao(mundo.alvos[dist]);
+}
+function treino() { desafio = null; dist = prog.dist; botoesDistancia(); entrar(); avisar('Abra a mira, espere o centro passar pela cruz e atire', 3800); }
+
+function iniciarFase(k) {
+  if (!faseAberta(iMapa, k)) return;
+  const [modo, dists, recurso, metas, forca] = MAPAS[iMapa].fases[k];
+  desafio = { k, modo, dists, metas, forca, resta: recurso, pontos: 0, passo: 0, ganho: 0, valendo: false, acabou: false, espera: 0 };
+  dist = dists[0]; entrar(); atualizarMissao();
+  $('mMetas').innerHTML = metas.map(m => `<em style="left:${m / metas[2] * 100}%">★</em>`).join(''); atualizarMissao();
+  avisar(MODOS[modo].explica(recurso), 5000);
+}
+function atualizarMissao() {
+  const d = desafio, un = d.modo === 'moscas' ? 'moscas' : d.modo === 'semerrar' ? 'acertos' : 'pontos';
+  $('mNome').textContent = `Fase ${d.k + 1}: ${d.pontos} ${un}`;
+  $('mResta').textContent = d.modo === 'relogio' ? Math.ceil(d.resta) + ' s' : d.modo === 'semerrar' ? 'Não erre' : `${d.resta} ${d.resta === 1 ? 'tiro' : 'tiros'}`;
+  $('mBarra').style.width = Math.min(100, d.pontos / d.metas[2] * 100) + '%';
+  [...$('mMetas').children].forEach((e, i) => e.classList.toggle('ok', d.pontos >= d.metas[i]));
+}
+function depoisDoTiro(x) {
+  const d = desafio; if (!d || d.acabou) return;
+  if (d.modo === 'moscas') d.pontos += x === 5; else if (d.modo === 'semerrar') { d.pontos += x > 0; mundo.alvos[dist].encolhe *= x ? .9 : 1; } else d.pontos += x;
+  if (d.modo === 'percurso') { d.passo++; dist = d.dists[d.passo % d.dists.length]; }
+  if (d.modo === 'semerrar' ? !x || d.pontos >= d.metas[2] : d.resta <= 0) { d.acabou = true; d.espera = .9; }
+  atualizarMissao();
+}
+function terminar() {
+  const d = desafio, m = MAPAS[iMapa], chave = m.id + d.k, antes = prog.estrelas[chave] || 0, n = d.metas.filter(x => d.pontos >= x).length;
+  const abertosAntes = MAPAS.filter((_, i) => mapaAberto(i)).length;
+  const extra = Math.max(0, n - antes) * 100 * (iMapa + 1);
+  if (n > antes) prog.estrelas[chave] = n;
+  prog.moedas += extra; salvar();
+  const novo = MAPAS.filter((_, i) => mapaAberto(i)).length > abertosAntes ? MAPAS[abertosAntes] : null;
+  $('fimTitulo').textContent = ['Quase!', 'Passou!', 'Mandou bem!', 'Fase perfeita!'][n];
+  $('fimEstrelas').innerHTML = icones(n); $('fimEstrelas').setAttribute('aria-label', n + ' de 3 estrelas');
+  $('fimTexto').textContent = (n ? `Você ganhou ${num(d.ganho + extra)} moedas${extra ? `, sendo ${num(extra)} pelas estrelas novas` : ''}.` : `Fez ${d.pontos}, precisava de ${d.metas[0]}. Você ficou com ${num(d.ganho)} moedas.`) + (novo ? ` Mapa novo aberto: ${novo.nome}!` : '');
+  const b = $('fimProxima'), prox = d.k + 1;
+  b.hidden = !novo && !(prox < m.fases.length && faseAberta(iMapa, prox)); b.textContent = novo ? 'Ver mapa novo' : 'Próxima fase';
+  b.onclick = () => novo ? mostrarMapa(MAPAS.indexOf(novo)) : iniciarFase(prox);
+  $('fimRepetir').onclick = () => iniciarFase(d.k);
+  if (n) Som.fim(n); else Som.erro();
+  irPara('fim');
+}
+
+// ---------- Mirar e atirar ----------
+function soltarMira() { mirando = false; corpo.classList.remove('mirando'); $('mirar').textContent = 'Mirar'; $('mirar').classList.remove('on'); }
+function mirar(v = !mirando) {
+  if (tela !== 'jogo') return;
+  if (!v) return soltarMira();
+  $('aviso').classList.remove('on'); mirando = true; fase = Math.random() * 6; Som.mira(); lento = arma.poder === 'lento' ? 2 : 0;
+  if (desafio) desafio.valendo = true;
+  corpo.classList.add('mirando'); $('mirar').textContent = 'Soltar'; $('mirar').classList.add('on');
+}
+
+// Onde a linha de tiro cruza um plano paralelo ao alvo, em coordenadas do alvo
+function cruzar(alvo, dir, z) {
+  const inv = alvo.grupo.matrixWorld.clone().invert(), o = OLHO.clone().applyMatrix4(inv), d = dir.clone().transformDirection(inv);
+  return o.addScaledVector(d, (z - o.z) / d.z);
+}
+function avaliar(alvo, dir) {
+  const p = cruzar(alvo, dir, .08), pesado = arma.poder === 'pesado', cy = alvo.y + alvo.dy;
+  if (!pesado) p.x += vento * alvo.raio * (.4 + .1 * alvo.i) * (desafio ? desafio.forca : 1);
+  if (!pesado) for (const m of alvo.pedras) if (m.visible) { const q = cruzar(alvo, dir, m.position.z); if (Math.hypot(q.x - m.position.x, q.y - m.position.y) < alvo.raio * .42) return { bateu: true, local: q, d: 9 }; }
+  let x = p.x - alvo.dx, y = p.y - cy, d = Math.hypot(x, y) / (alvo.raio * Math.max(.02, alvo.escala));
+  if (arma.poder === 'ima' && d < 1.25) { x *= .6; y *= .6; d *= .6; }
+  return { d: alvo.escala < .25 ? 9 : d, sumiu: alvo.escala < .25, local: p, x, y };
+}
+
 function atirar() {
-  if (!jogando || !$('loja').hidden || recarga > 0 || voando) return;
+  if (tela !== 'jogo' || recarga > 0 || voando || desafio && (desafio.acabou || desafio.modo !== 'semerrar' && desafio.resta <= 0)) return;
   if (!mirando) return avisar('Toque em Mirar primeiro');
   if (abertura < .85) return;
   Som.tiro(arma.id); try { navigator.vibrate?.(25); } catch {}
   recarga = fis.recarga; coice = 1; coiceArma = 1;
 
-  // O tiro vai exatamente para onde a cruz aponta, mais o desvio da arma.
-  const alvo = alvos[prog.dist], g = Math.random() * 7, r = Math.sqrt(Math.random()) * fis.desvio;
-  cam.updateMatrixWorld(true);
-  const dir = new THREE.Vector3(Math.cos(g) * r, Math.sin(g) * r, -1).normalize().transformDirection(cam.matrixWorld);
-  const inv = alvo.grupo.matrixWorld.clone().invert();
-  const o = OLHO.clone().applyMatrix4(inv), d = dir.clone().transformDirection(inv);
-  const k = (.08 - o.z) / d.z, local = o.addScaledVector(d, k); local.y -= alvo.y;
-  const dist = Math.hypot(local.x, local.y) / alvo.raio;
-  const anelAcertado = ANEIS.find(a => dist <= a.r);
-  const fim = OLHO.clone().addScaledVector(dir, anelAcertado ? k : alvo.m * 1.25);
-  if (fim.y < 0) fim.copy(OLHO).addScaledVector(dir, -OLHO.y / dir.y);
-
-  const bala = peca(cena, bola(.07 + alvo.m * .0022, 10), arma.municao, [], [], 90);
-  const ini = cam.localToWorld(caixinha.set(.05, -.28, -.7).clone());
-  bala.position.copy(ini);
-  voando = { bala, ini, fim, t: 0, dur: .07 + alvo.m * .0026, alvo, anel: anelAcertado, local };
+  // O tiro vai exatamente para onde a cruz aponta, mais o desvio da arma e o vento.
+  const alvo = mundo.alvos[dist]; cam.updateMatrixWorld(true); mundo.cena.updateMatrixWorld();
+  const tiros = Array.from({ length: arma.poder === 'triplo' ? 3 : 1 }, (_, i) => {
+    const g = Math.random() * 7, r = Math.sqrt(Math.random()) * (fis.desvio + (i ? .3 * alvo.raio / alvo.m : 0));
+    return avaliar(alvo, new THREE.Vector3(Math.cos(g) * r, Math.sin(g) * r, -1).normalize().transformDirection(cam.matrixWorld));
+  });
+  const melhor = tiros.reduce((a, b) => b.d < a.d ? b : a);
+  const balas = tiros.map((r, i) => {
+    const m = peca(mundo.cena, bola(.07 + alvo.m * .0022, 10), arma.municao, [], [], 90); m.castShadow = false;
+    const ini = cam.localToWorld(new THREE.Vector3(.05 + i * .05, -.28, -.7)), acertou = r.d <= 1;
+    const fim = alvo.grupo.localToWorld(acertou ? new THREE.Vector3(alvo.dx + r.x, alvo.y + alvo.dy + r.y, .1) : r.local.clone());
+    if (!acertou && !r.bateu) { fim.sub(OLHO).multiplyScalar(1.25).add(OLHO); if (fim.y < 0) fim.lerp(OLHO, -fim.y / (OLHO.y - fim.y)); }
+    m.position.copy(ini); return { m, ini, fim, r, acertou };
+  });
+  voando = { balas, t: 0, dur: .07 + alvo.m * .0026, alvo, melhor };
+  if (desafio && desafio.modo !== 'relogio' && desafio.modo !== 'semerrar') { desafio.resta--; atualizarMissao(); }
 }
 
-function chegar({ bala, fim, alvo, anel: a, local }) {
-  cena.remove(bala); bala.geometry.dispose();
-  if (!a) { combo = 0; Som.erro(); mostrarPremio('Passou longe'); confete(fim, ['#c77f35', '#e09a2b'], 10, alvo); placar(); return; }
-  combo++;
-  const ganho = Math.round(alvo.valor * a.x * (1 + bonus(combo) / 100));
-  prog.moedas += ganho; salvar(); placar();
-  Som.acerto(a.x); try { navigator.vibrate?.(a.x === 5 ? [30, 40, 60] : 15); } catch {}
-  mostrarPremio(a.fala, ganho);
-  alvo.balanca = .16;
-  const marca = new THREE.Mesh(new THREE.CircleGeometry(alvo.raio * .045, 14), new THREE.MeshBasicMaterial({ color: '#3a1d2e' }));
-  marca.position.set(local.x, local.y, .09 + alvo.marcas.length * .0004); alvo.placa.add(marca); alvo.marcas.push(marca);
-  if (alvo.marcas.length > 10) { const m = alvo.marcas.shift(); alvo.placa.remove(m); m.geometry.dispose(); m.material.dispose(); alvo.marcas.forEach((m, i) => { m.position.z = .09 + i * .0004; }); }
-  confete(fim, a.x === 5 ? ['#ffc637', '#e2391f', '#fff4d9', '#17798a'] : [arma.municao, '#fff4d9'], a.x === 5 ? 46 : 8 + a.x * 4, alvo);
+function chegar({ balas, alvo, melhor }) {
+  for (const b of balas) { mundo.cena.remove(b.m); b.m.geometry.dispose(); if (b.acertou) marcar(alvo, b.r); }
+  const a = ANEIS.find(n => melhor.d <= n.r), fim = balas.find(b => b.r === melhor).fim;
+  if (!a) {
+    combo = arma.poder === 'sequencia' ? Math.floor(combo / 2) : 0; Som.erro();
+    mostrarPremio(melhor.bateu ? 'Bateu no meteoro' : melhor.sumiu ? 'O alvo sumiu!' : 'Passou longe');
+    confete(fim, melhor.bateu ? ['#9a7f9f', '#d8cce0'] : [MAPAS[iMapa].mancha, MAPAS[iMapa].chao], 10, alvo);
+  } else {
+    combo++;
+    const ganho = Math.round(pagar(alvo.valor * a.x) * (1 + bonus(combo) / 100));
+    prog.moedas += ganho; if (desafio) desafio.ganho += ganho; salvar();
+    Som.acerto(a.x); try { navigator.vibrate?.(a.x === 5 ? [30, 40, 60] : 15); } catch {}
+    mostrarPremio(a.fala, ganho); alvo.balanca = .16;
+    confete(fim, a.x === 5 ? ['#ffc637', '#e2391f', '#fff4d9', '#17798a'] : [arma.municao, '#fff4d9'], a.x === 5 ? 46 : 8 + a.x * 4, alvo);
+  }
+  placar(); depoisDoTiro(a ? a.x : 0); sortearVento();
+}
+function marcar(alvo, r) {
+  const marca = new THREE.Mesh(new THREE.CircleGeometry(alvo.raio * .045, 14), new THREE.MeshBasicMaterial({ color: '#3a1d2e' })), e = Math.max(.25, alvo.escala), giro = alvo.placa.rotation.z;
+  marca.position.set((r.x * Math.cos(giro) + r.y * Math.sin(giro)) / e, (r.y * Math.cos(giro) - r.x * Math.sin(giro)) / e, .09); alvo.placa.add(marca); alvo.marcas.push(marca);
+  if (alvo.marcas.length > 10) { const m = alvo.marcas.shift(); alvo.placa.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  alvo.marcas.forEach((m, i) => { m.position.z = .09 + i * .0004; });
 }
 
-// ---------- Confete ----------
-const pedacos = [], geoConfete = new THREE.PlaneGeometry(1, .7);
 function confete(p, cores, n, alvo) {
   if (calmo) n = Math.min(n, 6);
   const e = alvo.raio;
@@ -137,7 +255,7 @@ function confete(p, cores, n, alvo) {
     const m = new THREE.Mesh(geoConfete, new THREE.MeshBasicMaterial({ color: cores[i % cores.length], side: THREE.DoubleSide }));
     m.scale.setScalar(e * (.06 + Math.random() * .07)); m.position.copy(p);
     const a = Math.random() * 7, v = e * (1 + Math.random() * 3);
-    pedacos.push({ m, v: new THREE.Vector3(Math.cos(a) * v, Math.sin(a) * v + e * 1.5, Math.random() * e * 2), vida: .7 + Math.random() * .6, g: e * 6 }); cena.add(m);
+    pedacos.push({ m, v: new THREE.Vector3(Math.cos(a) * v, Math.sin(a) * v + e * 1.5, Math.random() * e * 2), vida: .7 + Math.random() * .6, g: e * 6 }); mundo.cena.add(m);
   }
 }
 
@@ -145,22 +263,18 @@ function confete(p, cores, n, alvo) {
 function vitrineArma(i) {
   idxLoja = (i + ARMAS.length) % ARMAS.length;
   const a = ARMAS[idxLoja], tem = prog.armas.includes(a.id), usa = prog.arma === a.id;
-  if (modeloLoja) vitrine.remove(modeloLoja);
+  if (modeloLoja) { vitrine.remove(modeloLoja); modeloLoja.traverse(o => o.geometry?.dispose()); }
   modeloLoja = criarArma(a); modeloLoja.rotation.y = 1.1; vitrine.add(modeloLoja);
   vitrine.background = new THREE.Color(a.fundo);
-  $('nomeArma').textContent = a.nome; $('textoArma').textContent = a.texto;
+  $('nomeArma').textContent = a.nome; $('textoArma').textContent = a.texto; $('contaArma').textContent = `${idxLoja + 1} de ${ARMAS.length}`;
+  $('poderArma').hidden = !a.poder; $('poderArma').textContent = a.poderTexto || '';
   $('atributos').innerHTML = [['Mira', a.mira], ['Firmeza', a.firmeza], ['Precisão', a.precisao], ['Velocidade', a.velocidade]]
     .map(([n, v]) => `<dt>${n}</dt><dd role="img" aria-label="${v} de 10"><i style="width:${v * 10}%"></i></dd>`).join('');
   const b = $('comprar'); b.disabled = usa || (!tem && prog.moedas < a.preco);
   b.textContent = usa ? 'Em uso' : tem ? 'Usar esta' : prog.moedas >= a.preco ? `Comprar por ${num(a.preco)}` : `Faltam ${num(a.preco - prog.moedas)} moedas`;
 }
-function loja(abrir) {
-  if (abrir && voando) return;
-  if (abrir) { mirar(false); vitrineArma(ARMAS.findIndex(a => a.id === prog.arma)); }
-  $('loja').hidden = !abrir; document.body.classList.toggle('loja', abrir); placar();
-}
-$('abrirLoja').addEventListener('click', () => { Som.ligar(); loja(true); });
-$('fecharLoja').addEventListener('click', () => loja(false));
+$('abrirLoja').addEventListener('click', () => { if (voando) return; Som.ligar(); voltarPara = tela; vitrineArma(ARMAS.findIndex(a => a.id === prog.arma)); irPara('loja'); });
+$('fecharLoja').addEventListener('click', () => { if (voltarPara === 'jogo') botoesDistancia(); irPara(voltarPara); });
 $('anterior').addEventListener('click', () => vitrineArma(idxLoja - 1));
 $('proxima').addEventListener('click', () => vitrineArma(idxLoja + 1));
 $('comprar').addEventListener('click', () => {
@@ -168,6 +282,11 @@ $('comprar').addEventListener('click', () => {
   if (!prog.armas.includes(a.id)) { if (prog.moedas < a.preco) return; prog.moedas -= a.preco; prog.armas.push(a.id); Som.compra(); }
   equipar(a.id); vitrineArma(idxLoja); placar();
 });
+$('mapaAnterior').addEventListener('click', () => mostrarMapa(iMapa - 1));
+$('mapaProximo').addEventListener('click', () => mostrarMapa(iMapa + 1));
+$('treino').addEventListener('click', () => { Som.ligar(); treino(); });
+$('sair').addEventListener('click', () => mostrarMapa(iMapa));
+$('fimMapas').addEventListener('click', () => mostrarMapa(iMapa));
 
 // ---------- Entradas: pointerdown para não atrasar o tiro ----------
 $('atirar').addEventListener('pointerdown', e => { e.preventDefault(); Som.ligar(); atirar(); });
@@ -175,38 +294,45 @@ $('mirar').addEventListener('pointerdown', e => { e.preventDefault(); Som.ligar(
 for (const [id, f] of [['atirar', atirar], ['mirar', () => mirar()]]) $(id).addEventListener('click', e => { if (e.detail === 0) f(); }); // teclado e leitor de tela
 addEventListener('keydown', e => {
   if (e.repeat || e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
-  if (e.key === ' ') atirar(); if (e.key === 'm') mirar(); if (e.key === 'Escape') loja(false);
+  if (e.key === ' ') atirar(); if (e.key === 'm') mirar(); if (e.key === 'Escape' && tela === 'loja') $('fecharLoja').click();
 });
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('pointerup', () => Som.ligar()); // iOS só libera som no fim do toque
-$('jogar').addEventListener('click', () => {
-  Som.ligar(); jogando = true; document.body.classList.remove('intro');
-  avisar('Abra a mira, espere o centro passar pela cruz e atire', 4500);
-});
+$('jogar').addEventListener('click', () => { Som.ligar(); mostrarMapa(iMapa); });
 
 // ---------- Laço ----------
 function passo(dt) {
-  tempo += dt; mundo.animar(tempo, dt);
-  recarga = Math.max(0, recarga - dt);
-  $('atirar').style.setProperty('--carga', recarga / fis.recarga);
+  const mapa = MAPAS[iMapa], jogando = tela === 'jogo', d = desafio;
+  tempo += dt;
+  if (d && jogando) {
+    if (d.modo === 'relogio' && d.valendo && d.resta > 0) { const s = Math.ceil(d.resta); d.resta = Math.max(0, d.resta - dt); if (Math.ceil(d.resta) !== s) atualizarMissao(); if (d.resta === 0 && !voando) { d.acabou = true; d.espera = .5; } }
+    if (d.acabou && (d.espera -= dt) <= 0) return terminar();
+  }
+  // Poder do Relógio Cuco: mira e alvo em câmera lenta, cronômetro não
+  if (lento > 0) lento -= dt;
+  const dj = lento > 0 ? dt * .45 : dt;
+  mundo.animar(tempo, dj, jogando ? dist : -1, d ? d.forca : 1, vento, d && d.modo === 'semerrar' ? .9 ** d.pontos : 1);
+  if (recarga > 0) { recarga = Math.max(0, recarga - dt); $('atirar').style.setProperty('--carga', recarga / fis.recarga); }
   abertura += ((mirando ? 1 : 0) - abertura) * (1 - Math.exp(-dt * 13)); if (abertura < .002) abertura = 0;
   coice *= Math.exp(-dt * 6); coiceArma *= Math.exp(-dt * 9);
 
-  const alvo = alvos[prog.dist], [ty, tp] = direcao(alvo), q = 1 - Math.exp(-dt * 6);
+  const alvo = mundo.alvos[dist], q = 1 - Math.exp(-dt * 6);
+  let [ty, tp] = direcao(alvo);
+  if (tela === 'mapas') { ty = Math.sin(tempo * .15) * .16; tp = largura < altura ? -.26 : 0; if (largura >= altura) ty -= .2; }
   yaw += (ty - yaw) * q; pitch += (tp - pitch) * q;
 
   // Balanço em "oito": cruza o centro duas vezes por volta, com pequenas variações para não virar decoreba.
-  fase += dt * fis.ritmo * (1 + .25 * Math.sin(tempo * .7));
-  const A = fis.balanco * abertura * (1 + .15 * Math.sin(tempo * .9));
+  fase += dj * fis.ritmo * (1 + .25 * Math.sin(tempo * .7));
+  const A = fis.balanco * (mapa.balanco || 1) * abertura * (1 + .15 * Math.sin(tempo * .9));
   const sx = A * Math.sin(fase) + A * .07 * Math.sin(tempo * 2.3);
-  const sy = A * .62 * Math.sin(fase * 2 + .35 * Math.sin(tempo * .5)) + A * .07 * Math.cos(tempo * 1.9);
+  const sy = A * (mapa.formaY || .62) * Math.sin(fase * 2 + .35 * Math.sin(tempo * .5)) + A * (mapa.formaY ? .02 : .07) * Math.cos(tempo * 1.9);
   const solto = (1 - abertura) * (calmo ? 0 : .006);
-  cam.rotation.set(pitch + sy + Math.sin(tempo * 1.1) * solto + coice * .035 * abertura - (1 - abertura) * .035, yaw + sx + Math.sin(tempo * .8) * solto, 0);
+  cam.rotation.set(pitch + sy + Math.sin(tempo * 1.1) * solto + coice * .035 * abertura - (jogando ? (1 - abertura) * .035 : 0), yaw + sx + Math.sin(tempo * .8) * solto, 0);
 
   // Zoom da arma, limitado para o alvo caber na luneta
   const meia = tan(baseFov * rad / 2), raioTela = meia * Math.min(largura * .47, altura * .33) / (altura / 2);
-  const zoom = Math.max(1, Math.min(fis.zoom, raioTela * .92 / (alvo.raio / alvo.m)));
+  const zoom = Math.max(1, Math.min(fis.zoom, raioTela * .92 / (alvo.raio * (1 + (mapa.alcance || 0)) / alvo.m)));
   cam.fov = 2 * Math.atan(meia / (1 + (zoom - 1) * abertura)) / rad; cam.updateProjectionMatrix();
 
   $('luneta').style.opacity = Math.min(1, Math.max(0, (abertura - .55) / .35));
@@ -216,28 +342,38 @@ function passo(dt) {
 
   if (voando) {
     voando.t += dt; const k = Math.min(1, voando.t / voando.dur);
-    voando.bala.position.lerpVectors(voando.ini, voando.fim, k);
+    voando.balas.forEach(b => b.m.position.lerpVectors(b.ini, b.fim, k));
     if (k === 1) { const v = voando; voando = null; chegar(v); }
   }
   for (let i = pedacos.length; i--;) {
     const p = pedacos[i]; p.vida -= dt;
-    if (p.vida <= 0) { cena.remove(p.m); p.m.material.dispose(); pedacos.splice(i, 1); continue; }
+    if (p.vida <= 0) { mundo.cena.remove(p.m); p.m.material.dispose(); pedacos.splice(i, 1); continue; }
     p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 9; p.m.rotation.y += dt * 7;
   }
+}
+// Se o aparelho não acompanha, baixa a resolução aos poucos em vez de travar
+let nitidez = renderer.getPixelRatio(), somaQ = 0, nQ = 0;
+function regular(ms) {
+  if (ms > 100 || nitidez <= 1) return;
+  somaQ += ms; if (++nQ < 90) return;
+  if (somaQ / nQ > 24) { nitidez = Math.max(1, nitidez - .35); renderer.setPixelRatio(nitidez); ajustar(); }
+  somaQ = nQ = 0;
 }
 let antes = performance.now();
 function quadro(t) {
   requestAnimationFrame(quadro);
+  regular(t - antes);
   const dt = Math.min(.05, Math.max(0, (t - antes) / 1000)); antes = t;
   passo(dt);
-  if ($('loja').hidden) renderer.render(cena, cam);
+  if (tela !== 'loja') renderer.render(mundo.cena, cam);
   else { modeloLoja.rotation.y += dt * .7; renderer.render(vitrine, camLoja); }
 }
 
-equipar(prog.arma); escolher(prog.dist); placar();
-[yaw, pitch] = direcao(alvos[prog.dist]);
+carregarMapa(prog.mapa); equipar(prog.arma); botoesDistancia(); placar();
+[yaw, pitch] = direcao(mundo.alvos[dist]);
 $('carregando').hidden = true; $('jogar').hidden = false;
 requestAnimationFrame(quadro);
 
-window.pipoco = { prog, cam, alvos, renderer, atirar, mirar, passo }; // para testes no console
+// Para testes no console
+window.pipoco = { prog, cam, renderer, atirar, mirar, passo, equipar, mostrarMapa, iniciarFase, treino, avaliar, get mundo() { return mundo; }, get dist() { return dist; }, get desafio() { return desafio; }, get tela() { return tela; }, get pronto() { return recarga <= 0 && !voando && abertura > .9; } };
 }
