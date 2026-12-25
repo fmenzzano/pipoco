@@ -1,8 +1,4 @@
-// Mapas: cores, cenário, mecânica e fases.
-// Fase: [modo, distâncias, recurso, metas de 1, 2 e 3 estrelas, força da mecânica]
-//   tiros    = some pontos com N tiros         relogio = some pontos em N segundos
-//   moscas   = acerte o centro com N tiros     percurso = o alvo muda a cada tiro
-//   semerrar = o alvo encolhe, errou acabou     chefe   = vida do Barão no recurso; estrelas = vidas que sobram
+// Mapas: cores, cenário e mecânica. As fases ficam em fases.js.
 function pernas(corpo, placa, d, y) {
   for (const s of [-1, 1]) peca(corpo, caixa(.13 * d.raio, y * 1.5, .1), '#5f3320', [s * d.raio * .62, y * .7, -.22], [-.09, 0, s * .16]);
 }
@@ -10,15 +6,10 @@ const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 
 const MAPAS = [
   {
-    id: 'trigal', nome: 'Trigal da Feira', mecanica: 'Alvos parados. Só você, a mira e o tempo certo.', estrelas: 0, premio: 1,
+    id: 'trigal', nome: 'Trigal da Feira', mecanica: 'Alvos parados. Só você, a mira e o tempo certo.', premio: 1,
     ceu: ['#ffdb9e', '#6bc7c7', '#1f879e'], nevoa: '#ffdca0', chao: '#eeb23c', mancha: '#c77f35', barraca: ['#e2391f', '#fff4d9', '#a55f33'],
     luz: { cima: '#fff1d0', baixo: '#c98a4a', ambiente: .72, sol: '#fff0cf', forca: .62 },
     altura: r => r + .75, suporte: pernas,
-    fases: [
-      ['tiros', [0], 6, [10, 16, 23], 1], ['tiros', [1], 6, [9, 14, 20], 1], ['relogio', [1], 25, [10, 18, 26], 1],
-      ['moscas', [0], 8, [1, 3, 5], 1], ['percurso', [0, 1, 2, 3], 8, [8, 14, 20], 1], ['semerrar', [2], 0, [3, 6, 10], 1],
-      ['chefe', [1], 24, [1, 2, 3], 0.9]
-    ],
     montar({ cena, sorte, livre, espalhar, tufos, nuvens, morros, anim }) {
       tufos(1500, new THREE.ConeGeometry(.16, .8, 4), ['#f7c64d', '#e09a2b', '#ffd873'], .3);
       espalhar(26, 16, 146, 1.5, 4, (x, z, i) => {
@@ -43,7 +34,7 @@ const MAPAS = [
     }
   },
   {
-    id: 'baia', nome: 'Baía do Balanço', mecanica: 'Os alvos deslizam na maré. Atire onde eles vão cruzar a mira.', estrelas: 6, premio: 1.2,
+    id: 'baia', nome: 'Baía do Balanço', mecanica: 'Os alvos deslizam na maré. Atire onde eles vão cruzar a mira.', premio: 1.2,
     ceu: ['#fff0c4', '#7fd6e0', '#2b9fd0'], nevoa: '#d9f0df', chao: '#1c9db3', mancha: '#0f7f97', manchaOpaca: .7, barraca: ['#1779b0', '#ffffff', '#c98f56'],
     luz: { cima: '#ffffff', baixo: '#5fb7bf', ambiente: .75, sol: '#fff6dc', forca: .55 },
     altura: r => r + .85, alcance: .5, balanco: .8,
@@ -52,11 +43,6 @@ const MAPAS = [
       peca(corpo, new THREE.CylinderGeometry(d.raio * .95, d.raio * .75, .5, 24), '#f07a2b', [0, .1, -.3]); peca(corpo, new THREE.CylinderGeometry(d.raio * .96, d.raio * .92, .16, 24), '#fff4d9', [0, .2, -.3]);
       peca(corpo, new THREE.CylinderGeometry(.07 * d.raio, .09 * d.raio, y, 10), '#fff4d9', [0, y / 2, -.25]);
     },
-    fases: [
-      ['tiros', [0], 7, [9, 15, 22], .8], ['tiros', [1], 7, [8, 14, 20], .9], ['relogio', [0], 25, [10, 18, 26], 1.1],
-      ['percurso', [0, 1, 2], 8, [8, 14, 20], 1], ['moscas', [1], 10, [1, 2, 4], .9], ['semerrar', [1], 0, [3, 6, 9], 1],
-      ['chefe', [1], 30, [1, 2, 3], 1]
-    ],
     montar({ cena, sorte, espalhar, tufos, nuvens, anim }) {
       const espuma = tufos(420, new THREE.CylinderGeometry(.55, .55, .03, 10).scale(1.6, 1, .22), ['#7fdbe0', '#c9f3ee', '#4fbccb'], .03);
       const ilha = (x, z, r) => {
@@ -86,15 +72,10 @@ const MAPAS = [
     }
   },
   {
-    id: 'canion', nome: 'Cânion do Assopro', mecanica: 'O vento empurra o tiro e muda a cada disparo. Mire contra a seta.', estrelas: 15, premio: 1.5,
+    id: 'canion', nome: 'Cânion do Assopro', mecanica: 'O vento empurra o tiro e muda a cada disparo. Mire contra a seta.', premio: 1.5,
     ceu: ['#ffe2a6', '#ff9f68', '#c4476a'], nevoa: '#ffc58a', chao: '#e08a4a', mancha: '#b85a34', barraca: ['#7a2f5a', '#ffd98f', '#8a4a2c'],
     luz: { cima: '#ffe6c4', baixo: '#b0563a', ambiente: .7, sol: '#ffe0b0', forca: .6 },
     altura: r => r + .75, suporte: pernas, vento: true, formaY: .1,
-    fases: [
-      ['tiros', [1], 7, [8, 14, 21], .7], ['tiros', [2], 7, [8, 13, 19], .9], ['relogio', [1], 25, [10, 17, 25], 1],
-      ['moscas', [1], 10, [1, 3, 5], 1], ['percurso', [1, 2, 3, 4], 9, [8, 14, 20], 1], ['semerrar', [2], 0, [3, 5, 8], 1.1],
-      ['chefe', [1], 38, [1, 2, 3], 1.05]
-    ],
     montar({ cena, sorte, espalhar, tufos, nuvens, anim }) {
       tufos(380, new THREE.DodecahedronGeometry(.16, 0), ['#c26a3a', '#f0a562', '#a84e30'], .05);
       const mesa = (x, z, r, h) => {
@@ -127,22 +108,17 @@ const MAPAS = [
     }
   },
   {
-    id: 'susto', nome: 'Parque do Susto', mecanica: 'Fantasmas somem com o alvo e voltam em outro lugar. Seja rápido.', estrelas: 26, premio: 1.8,
+    id: 'susto', nome: 'Parque do Susto', mecanica: 'Fantasmas somem com o alvo e voltam em outro lugar. Seja rápido.', premio: 1.8,
     ceu: ['#c86a8a', '#5a3a86', '#231a4a'], nevoa: '#6a4585', chao: '#4a3d73', mancha: '#2c2350', manchaOpaca: .55, barraca: ['#f07a2b', '#3a2a5c', '#5a3a4a'],
     luz: { cima: '#c9b6ff', baixo: '#4a3a6a', ambiente: .72, sol: '#ffd9e8', forca: .4, brilhoAlvo: .35 },
     altura: r => r * 1.25 + .75, placaY: -1.32, alcance: .4, balanco: .8,
-    mover(f, r) { const n = Math.floor(f / 3.4), u = f / 3.4 - n; return { dx: r * 1.1 * Math.sin(n * 2.4 + 1), dy: r * .3 * Math.sin(n * 1.7) + r * .06 * Math.sin(f * 2), giro: .06 * Math.sin(f * 1.4), escala: suave(0, .1, u) * (1 - suave(.68, .8, u)) }; },
+    mover(f, r) { const n = Math.floor(f / 3.4), u = f / 3.4 - n; return { dx: r * .65 * Math.sin(n * 2.4 + 1), dy: r * .22 * Math.sin(n * 1.7) + r * .06 * Math.sin(f * 2), giro: .06 * Math.sin(f * 1.4), escala: suave(0, .1, u) * (1 - suave(.68, .8, u)) }; },
     suporte(corpo, placa, d) {
       const r = d.raio, m = fosco('#f3efff', { emissive: '#6a5f9a' });
       peca(placa, bola(r * 1.25, 24), m, [0, r * .32, -r * .75]).scale.z = .5;
       for (let i = -2; i <= 2; i++) peca(placa, new THREE.ConeGeometry(r * .3, r * .9, 10), m, [i * r * .48, -r * 1.05, -r * .75], [Math.PI, 0, 0]);
       for (const s of [-1, 1]) { peca(placa, bola(r * .2, 12), m, [s * r * 1.07, -r * .1, .05]); peca(placa, bola(r * .1, 10), '#231a4a', [s * r * .3, r * 1.24, -r * .42]); }
     },
-    fases: [
-      ['tiros', [0], 8, [9, 15, 21], .9], ['relogio', [1], 30, [7, 12, 18], 1], ['tiros', [2], 8, [8, 13, 19], 1],
-      ['moscas', [1], 10, [1, 2, 4], 1], ['percurso', [0, 1, 2, 3], 10, [9, 15, 22], 1.1], ['semerrar', [1], 0, [2, 5, 8], 1.1],
-      ['chefe', [1], 34, [1, 2, 3], 1.1]
-    ],
     montar({ cena, sorte, espalhar, tufos, estrelas, morros, anim }) {
       estrelas(260);
       const lua = peca(cena, new THREE.CircleGeometry(30, 40), new THREE.MeshBasicMaterial({ color: '#fff0c4', fog: false }), [70, 130, -440]); lua.userData.semSombra = true;
@@ -169,21 +145,16 @@ const MAPAS = [
     }
   },
   {
-    id: 'lua', nome: 'Lua de Queijo', mecanica: 'Alvos em órbita e meteoros que bloqueiam o tiro. Ache a brecha.', estrelas: 38, premio: 2.2,
+    id: 'lua', nome: 'Lua de Queijo', mecanica: 'Alvos em órbita e meteoros que bloqueiam o tiro. Ache a brecha.', premio: 2.2,
     ceu: ['#3f3a7a', '#1d1f4d', '#0e1030'], nevoa: '#4d467e', chao: '#f0c64e', mancha: '#a87a24', manchaOpaca: .45, barraca: ['#d8e2ea', '#e2564a', '#6a7088'],
     luz: { cima: '#fff6dc', baixo: '#a88a50', ambiente: .62, sol: '#ffffff', forca: .62, brilhoAlvo: .12 },
     altura: r => r * 1.9 + .7, alcance: .4, balanco: .75, voa: true, meteoros: 2,
-    mover: (f, r) => ({ dx: r * .7 * Math.cos(f * .85), dy: r * .7 * Math.sin(f * .85), giro: .1 * Math.sin(f), escala: 1 }),
+    mover: (f, r) => ({ dx: r * .8 * Math.sin(f * .85), dy: r * .5 * Math.sin(f * 1.7), giro: .1 * Math.sin(f), escala: 1 }),
     meteoro: (f, i, r) => { const u = ((f * .3 + i * .5) % 1 + 1) % 1; return { x: (i ? -1 : 1) * (u * 7 - 3.5) * r, y: (i ? .55 : -.45) * r }; },
     suporte(corpo, placa, d, y) {
       const r = d.raio; peca(corpo, new THREE.CylinderGeometry(r * .5, r * .75, r * .22, 20), '#d8e2ea', [0, y - r * 1.2, -.3], [], 90); peca(corpo, bola(r * .12), '#e2564a', [0, y - r * 1.34, -.3]);
       peca(corpo, new THREE.ConeGeometry(r * .26, r * .6, 12), new THREE.MeshBasicMaterial({ color: '#8fe3ea', transparent: true, opacity: .75 }), [0, y - r * 1.6, -.3], [Math.PI, 0, 0]);
     },
-    fases: [
-      ['tiros', [0], 8, [8, 13, 18], .8], ['tiros', [1], 8, [8, 13, 19], .9], ['relogio', [1], 30, [8, 14, 20], 1],
-      ['percurso', [0, 1, 2, 3], 10, [9, 15, 23], 1], ['moscas', [2], 12, [1, 2, 4], .9], ['semerrar', [1], 0, [2, 5, 8], 1.1],
-      ['chefe', [1], 42, [1, 2, 3], 1.2]
-    ],
     montar({ cena, sorte, espalhar, tufos, estrelas, anim }) {
       estrelas(420);
       tufos(260, new THREE.DodecahedronGeometry(.17, 0), ['#d9a83a', '#ffe08a', '#b9862c'], .05);
@@ -208,12 +179,3 @@ const MAPAS = [
     }
   }
 ];
-
-const MODOS = {
-  tiros: { nome: 'Pontaria', explica: n => `Some pontos com ${n} tiros. Quanto mais no meio, mais pontos.` },
-  relogio: { nome: 'Relógio', explica: n => `Some pontos em ${n} segundos. Tiros à vontade.` },
-  moscas: { nome: 'Só mosca', explica: n => `Só vale o centro amarelo. Você tem ${n} tiros.` },
-  percurso: { nome: 'Percurso', explica: n => `A distância muda a cada tiro. São ${n} tiros.` },
-  semerrar: { nome: 'Sem errar', explica: () => 'O alvo encolhe a cada acerto. Errou, acabou.' },
-  chefe: { nome: 'Barão Milhão', explica: () => 'Acerte o ponto fraco e derrube as pipocas que ele atira. Você tem 3 vidas.' }
-};

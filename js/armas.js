@@ -78,7 +78,7 @@ const ARMAS = [
     }
   },
   {
-    id: 'trombone', nome: 'Trombone Cósmico', preco: 25000, texto: 'Toca uma nota só: na mosca.',
+    id: 'trombone', nome: 'Trombone Cósmico', preco: 20000, texto: 'Toca uma nota só: na mosca.',
     mira: 10, firmeza: 9, precisao: 10, velocidade: 8, municao: '#ffe14d', fundo: '#5b3f8f', retic: '#c9a2ff',
     montar(g) {
       const sino = [[.05, .3], [.055, -.25], [.08, -.42], [.14, -.54], [.25, -.63], [.27, -.64]].map(([r, z]) => new THREE.Vector2(r, z));
@@ -136,7 +136,7 @@ const ARMAS = [
     }
   },
   {
-    id: 'cuco', nome: 'Relógio Cuco', preco: 17000, texto: 'O tempo passa quando ele quer.',
+    id: 'cuco', nome: 'Relógio Cuco', preco: 15000, texto: 'O tempo passa quando ele quer.',
     poder: 'lento', poderTexto: 'Ao abrir a mira, 2 segundos de câmera lenta.',
     mira: 8, firmeza: 6, precisao: 8, velocidade: 7, municao: '#5fb0e8', fundo: '#a8c46a', retic: '#8ff0c0',
     montar(g) {
@@ -153,7 +153,7 @@ const ARMAS = [
     }
   },
   {
-    id: 'porquinho', nome: 'Porquinho Blindado', preco: 32000, texto: 'Cospe moeda e guarda o troco.',
+    id: 'porquinho', nome: 'Porquinho Blindado', preco: 26000, texto: 'Cospe moeda e guarda o troco.',
     poder: 'cofre', poderTexto: 'Todo acerto paga 50% a mais.',
     mira: 8, firmeza: 8, precisao: 9, velocidade: 9, municao: '#ffc637', fundo: '#8fd0c4', retic: '#ff9ec0',
     montar(g) {
@@ -171,7 +171,7 @@ const ARMAS = [
     }
   },
   {
-    id: 'ima', nome: 'Imã Danado', preco: 45000, texto: 'O alvo é que vem até você.',
+    id: 'ima', nome: 'Imã Danado', preco: 35000, texto: 'O alvo é que vem até você.',
     poder: 'ima', poderTexto: 'Puxa o tiro para mais perto do centro.',
     mira: 9, firmeza: 9, precisao: 9, velocidade: 9, municao: '#d8e2ea', fundo: '#39507a', retic: '#ff6a5a',
     montar(g) {

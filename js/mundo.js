@@ -72,7 +72,7 @@ function criarMundo(mapa) {
       const p = peca(grupo, new THREE.DodecahedronGeometry(d.raio * .42, 1), fosco('#9a7f9f', { flatShading: true })); p.userData.semSombra = true; p.visible = false; return p;
     });
     cena.add(grupo); grupo.updateMatrixWorld(true);
-    return { ...d, i, grupo, corpo, placa, pedras, y, centro: new THREE.Vector3(grupo.position.x, y, grupo.position.z), balanca: 0, marcas: [], fase: i * 1.7, ativo: 0, encolhe: 1, dx: 0, dy: 0, escala: 1 };
+    return { ...d, i, grupo, corpo, placa, pedras, y, centro: new THREE.Vector3(grupo.position.x, y, grupo.position.z), balanca: 0, marcas: [], fase: i * 1.7, ativo: 0, dx: 0, dy: 0, escala: 1 };
   });
 
   // Livre = não tapa a linha de tiro de nenhum alvo
@@ -131,7 +131,7 @@ function criarMundo(mapa) {
   function moverAlvo(a, dt, forca) {
     a.fase += dt * forca;
     const m = mapa.mover ? mapa.mover(a.fase, a.raio) : { dx: 0, dy: 0, giro: 0, escala: 1 }, k = Math.max(a.ativo, mapa.repouso ?? .12);
-    a.dx = m.dx * k; a.dy = m.dy * k; a.escala = (1 - a.ativo * (1 - m.escala)) * a.encolhe;
+    a.dx = m.dx * k; a.dy = m.dy * k; a.escala = 1 - a.ativo * (1 - m.escala);
     a.corpo.position.set(a.dx, mapa.voa ? a.dy : 0, 0);
     a.placa.position.y = a.y + (mapa.voa ? 0 : a.dy); a.placa.rotation.z = m.giro * k;
     a.placa.visible = a.escala > .02; a.placa.scale.setScalar(Math.max(.001, a.escala));
@@ -143,12 +143,11 @@ function criarMundo(mapa) {
 
   return {
     cena, alvos, mapa,
-    animar(t, dt, alvoAtual, forca, vento, encolhe) {
+    animar(t, dt, alvoAtual, forca, vento) {
       anim.forEach(f => f(t, dt, vento));
       alvos.forEach(a => {
         const q = 1 - Math.exp(-dt * 8);
         a.ativo += ((a.i === alvoAtual ? 1 : 0) - a.ativo) * q;
-        a.encolhe += ((a.i === alvoAtual ? encolhe : 1) - a.encolhe) * q;
         moverAlvo(a, dt, forca);
         a.balanca *= Math.exp(-dt * 3.5); a.placa.rotation.x = Math.sin(t * 17) * a.balanca;
       });

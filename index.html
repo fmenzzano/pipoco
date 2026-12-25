@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Pipoco tiro ao alvo</title>
-<meta name="claude:search" content="Jogo 3D de tiro ao alvo para celular, em português. O jogador abre a mira, espera o centro passar pela cruz e atira na hora certa. São cinco mapas com mecânicas próprias (parado, maré, vento, fantasmas e meteoros), 30 fases com estrelas, um chefão no fim de cada mapa e 11 armas de brinquedo com poderes. Arcade, mobile shooting range, carnival game.">
+<meta name="claude:search" content="Jogo 3D de tiro ao alvo para celular, em português. O jogador abre a mira, espera o centro passar pela cruz e atira na hora certa. Uma trilha de 50 fases passa por cinco cenários (trigal, mar, cânion, parque assombrado e lua), com 10 tiros por fase, pontuação mínima para passar e um chefão a cada dez. Há níveis de experiência e 11 armas de brinquedo com poderes. Arcade, mobile shooting range, carnival game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2b97a8">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body data-tela="intro">
 <canvas id="tela"></canvas>
@@ -23,10 +23,10 @@
 
 <header id="topo">
   <div class="ficha"><i class="moeda"></i><b id="moedas">0</b></div>
-  <div class="ficha" id="totalEstrelas"></div>
+  <div class="ficha" id="nivel"><span></span><div class="barra"><i id="xpBarra"></i></div></div>
   <div class="ficha" id="combo" hidden></div>
   <button id="abrirLoja" class="ficha">Loja</button>
-  <button id="sair" class="ficha">Mapas</button>
+  <button id="sair" class="ficha">Trilha</button>
 </header>
 
 <div id="missao">
@@ -41,6 +41,7 @@
 <section id="intro">
   <h1>Pipoco</h1>
   <p id="carregando">Montando a feira…</p>
+  <p id="versao">Versão 3</p>
   <button id="jogar" class="grande" hidden>Jogar</button>
 </section>
 
@@ -52,14 +53,23 @@
   </div>
 </footer>
 
-<section id="mapas" aria-label="Mapas e fases">
-  <button id="mapaAnterior" class="seta esq" aria-label="Mapa anterior">‹</button>
-  <button id="mapaProximo" class="seta dir" aria-label="Próximo mapa">›</button>
+<section id="trilha" aria-label="Trilha de fases">
+  <div class="ceuTrilha"></div>
+  <div id="chaoTrilha"><div id="faixas"></div><div id="pino" aria-hidden="true"></div></div>
+</section>
+
+<section id="preparo" aria-label="Detalhes da fase">
   <div class="painel">
-    <h2 id="nomeMapa"></h2>
-    <p id="textoMapa"></p>
-    <div id="fases"></div>
-    <button id="treino" class="grande claro">Treino livre</button>
+    <h2 id="pTitulo"></h2>
+    <p id="pMapa"></p>
+    <div id="pMeta"></div>
+    <div id="pAneis" aria-label="Pontos por anel: centro 5, depois 3, 2 e 1"><span style="background:#ffc637">5</span><span style="background:#e2391f;color:#fff">3</span><span style="background:#fff">2</span><span style="background:#e2391f;color:#fff">1</span><em>pontos, do centro para fora</em></div>
+    <dl>
+      <dt>Distância</dt><dd class="txt" id="pDist"></dd>
+      <dt>Velocidade</dt><dd><i id="pVel"></i></dd>
+      <dt>Arma ideal</dt><dd class="txt"><span id="pArmaNome"></span><button id="pArma"></button></dd>
+    </dl>
+    <button id="pJogar" class="grande">Jogar</button>
   </div>
 </section>
 
@@ -68,8 +78,11 @@
     <h2 id="fimTitulo"></h2>
     <div id="fimEstrelas"></div>
     <p id="fimTexto"></p>
+    <div id="fimGanhos"></div>
+    <div class="barra"><i id="fimXp"></i></div>
+    <p id="fimNivel"></p>
     <button id="fimProxima" class="grande"></button>
-    <div class="dupla"><button id="fimRepetir" class="grande claro">Repetir</button><button id="fimMapas" class="grande claro">Mapas</button></div>
+    <div class="dupla"><button id="fimRepetir" class="grande claro">Repetir</button><button id="fimMapas" class="grande claro">Trilha</button></div>
   </div>
 </section>
 
@@ -87,11 +100,12 @@
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/armas.js"></script>
-<script src="js/mundo.js"></script>
-<script src="js/mapas.js"></script>
-<script src="js/chefe.js"></script>
-<script src="js/som.js"></script>
-<script src="js/jogo.js"></script>
+<script src="js/armas.js?v=3"></script>
+<script src="js/mundo.js?v=3"></script>
+<script src="js/mapas.js?v=3"></script>
+<script src="js/fases.js?v=3"></script>
+<script src="js/chefe.js?v=3"></script>
+<script src="js/som.js?v=3"></script>
+<script src="js/jogo.js?v=3"></script>
 </body>
 </html>

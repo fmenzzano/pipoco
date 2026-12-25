@@ -6,20 +6,21 @@ const icones = n => [1, 2, 3].map(i => i <= n ? '<b>★</b>' : '★').join('');
 
 // ---------- Progresso (fica neste aparelho) ----------
 const CHAVE = 'pipoco.v1';
-const prog = { moedas: 0, armas: ['estalinho'], arma: 'estalinho', dist: 0, mapa: 0, estrelas: {} };
+const prog = { moedas: 0, armas: ['estalinho'], arma: 'estalinho', dist: 0, xp: 0, fases: {} };
 try {
   const s = JSON.parse(localStorage.getItem(CHAVE)) || {};
   if (Number.isFinite(s.moedas) && s.moedas >= 0) prog.moedas = Math.floor(s.moedas);
   if (Array.isArray(s.armas)) prog.armas = ARMAS.filter(a => !a.preco || s.armas.includes(a.id)).map(a => a.id);
   if (prog.armas.includes(s.arma)) prog.arma = s.arma;
   if (DISTANCIAS[s.dist]) prog.dist = s.dist;
-  if (MAPAS[s.mapa]) prog.mapa = s.mapa;
-  for (const m of MAPAS) m.fases.forEach((_, i) => { const k = m.id + i, v = s.estrelas?.[k]; if (v >= 1 && v <= 3) prog.estrelas[k] = Math.floor(v); });
+  if (Number.isFinite(s.xp) && s.xp >= 0) prog.xp = Math.floor(s.xp);
+  const guardar = (n, v) => { if (v >= 1 && v <= 3) prog.fases[n] = Math.floor(v); };
+  if (s.fases) FASES.forEach(f => guardar(f.n, s.fases[f.n]));
+  else if (s.estrelas) MAPAS.forEach((m, i) => { for (let k = 0; k < 7; k++) guardar(i * 10 + (k === 6 ? 10 : k + 1), s.estrelas[m.id + k]); }); // versão com 6 fases por mapa
 } catch {}
 const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(prog)); } catch {} };
-const total = () => Object.values(prog.estrelas).reduce((a, b) => a + b, 0);
-const mapaAberto = i => !!MAPAS[i] && total() >= MAPAS[i].estrelas;
-if (!mapaAberto(prog.mapa)) prog.mapa = 0;
+const aberta = n => n === 1 || !!prog.fases[n - 1] || !!prog.fases[n];
+const atual = () => (FASES.find(f => aberta(f.n) && !prog.fases[f.n]) || FASES[FASES.length - 1]).n;
 
 // ---------- 3D ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('tela'), antialias: true, powerPreference: 'high-performance' });
@@ -48,18 +49,17 @@ function ajustar() {
 addEventListener('resize', ajustar); ajustar();
 
 // ---------- Estado ----------
-let mundo, iMapa = -1, tela = 'intro', voltarPara = 'mapas';
+let mundo, iMapa = -1, tela = 'intro', voltarPara = 'trilha', faseVista = null;
 let arma, fis, modelo, mirando = false, abertura = 0, recarga = 0, combo = 0, coice = 0, coiceArma = 0;
 let fase = Math.random() * 6, tempo = 0, yaw = 0, pitch = 0, voando = null, modeloLoja, idxLoja = 0;
 let dist = prog.dist, vento = 0, lento = 0, chefe = null, zoomAtual = 1, desafio = null; // desafio = fase em andamento; null = treino livre
 const tan = Math.tan, rad = Math.PI / 180;
 const alvoAtual = () => chefe ? chefe.alvo : mundo.alvos[dist];
-const porTiros = m => m === 'tiros' || m === 'moscas' || m === 'percurso';
 const direcao = a => { const v = a.centro.clone().sub(OLHO); return [Math.atan2(-v.x, -v.z), Math.atan2(v.y, Math.hypot(v.x, v.z))]; };
 const pedacos = [], geoConfete = new THREE.PlaneGeometry(1, .7);
 
 function irPara(t) {
-  if (t !== 'jogo') soltarMira();
+  $('aviso').classList.remove('on'); if (t !== 'jogo') soltarMira();
   tela = t; corpo.dataset.tela = t; corpo.classList.toggle('emfase', !!desafio); placar();
 }
 
@@ -104,7 +104,7 @@ function sortearVento() {
 const bonus = c => Math.min(50, Math.max(0, c - 1) * 10);
 function placar() {
   $('moedas').textContent = num(prog.moedas);
-  $('totalEstrelas').innerHTML = `<i>★</i><b>${total()}</b>`;
+  const nv = nivelDe(prog.xp); $('nivel').firstElementChild.textContent = 'Nível ' + nv.nivel; $('xpBarra').style.width = nv.tem / nv.pede * 100 + '%';
   $('combo').hidden = combo < 2; $('combo').textContent = `${combo}x +${bonus(combo)}%`;
   $('abrirLoja').classList.toggle('novo', ARMAS.some(a => !prog.armas.includes(a.id) && a.preco <= prog.moedas));
 }
@@ -117,35 +117,74 @@ function mostrarPremio(fala, valor) {
   p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
 }
 
-// ---------- Mapas e fases ----------
-const faseAberta = (m, i) => mapaAberto(m) && (i === 0 || prog.estrelas[MAPAS[m].id + (i - 1)] > 0);
-function mostrarMapa(i) {
-  desafio = null; combo = 0; limparTiro(); carregarMapa((i + MAPAS.length) % MAPAS.length);
-  const m = MAPAS[iMapa], aberto = mapaAberto(iMapa);
-  if (aberto) { prog.mapa = iMapa; salvar(); }
-  $('nomeMapa').textContent = m.nome;
-  const falta = m.estrelas - total();
-  $('textoMapa').textContent = m.mecanica + (aberto ? '' : ` Junte mais ${falta} ${falta === 1 ? 'estrela' : 'estrelas'} para abrir.`);
-  $('fases').innerHTML = m.fases.map((f, k) => `<button ${faseAberta(iMapa, k) ? '' : 'disabled'} ${f[0] === 'chefe' ? 'class="chefe"' : ''} aria-label="Fase ${k + 1}, ${MODOS[f[0]].nome}, ${prog.estrelas[m.id + k] || 0} de 3 estrelas">${f[0] === 'chefe' ? 'Chefão' : k + 1}<small>${MODOS[f[0]].nome}</small><span class="est">${icones(prog.estrelas[m.id + k] || 0)}</span></button>`).join('');
-  [...$('fases').children].forEach((b, k) => b.addEventListener('click', () => { Som.ligar(); iniciarFase(k); }));
-  $('treino').disabled = !aberto; $('treino').textContent = aberto ? `Treino livre ×${m.premio.toLocaleString('pt-BR')}` : 'Mapa fechado';
-  irPara('mapas');
+// ---------- Trilha ----------
+const PASSO_NO = 84, PE = 172, ALT = 1010; // altura de cada mapa na trilha
+const noX = n => 50 + 29 * Math.sin(n * 1.05), noY = i => ALT - PE - i * PASSO_NO;
+function desenharTrilha() {
+  const eu = atual();
+  $('faixas').innerHTML = MAPAS.map((m, k) => {
+    const n0 = k * 10 + 1, livre = aberta(n0), pts = [[noX(n0 - 1), ALT + 82], ...Array.from({ length: 10 }, (_, i) => [noX(n0 + i), noY(i)]), [noX(n0 + 10), -PE]];
+    if (!k) pts.shift(); if (k === MAPAS.length - 1) pts.pop();
+    const enfeites = [1, 3, 5, 7].map(i => { const x = noX(n0 + i) > 50 ? 4 : 72; return `<svg class="enfeite" viewBox="0 0 100 100" style="left:${x}%;top:${noY(i) - 46}px" aria-hidden="true">${ENFEITES[k]}</svg>`; }).join('');
+    const nos = FASES.slice(n0 - 1, n0 + 9).map((f, i) => {
+      const e = prog.fases[f.n] || 0, ab = aberta(f.n);
+      return `<button data-n="${f.n}" class="no${f.chefe ? ' chefao' : ''}${e ? ' feita' : ab ? ' vez' : ' presa'}" style="left:${noX(f.n)}%;top:${noY(i)}px" aria-label="Fase ${f.n}${f.chefe ? ', chefão' : ''}, ${e ? e + ' de 3 estrelas' : ab ? 'aberta' : 'fechada'}">${f.n}${f.chefe ? '<small>Chefão</small>' : ''}${e ? `<span class="est">${icones(e)}</span>` : ''}</button>`;
+    }).join('');
+    return `<section class="faixa" style="height:${ALT}px;background:linear-gradient(to top,${m.chao} 0 150px,${m.ceu[0]} 150px,${m.ceu[1]} 55%,${m.ceu[2]})">
+      <svg class="caminho" viewBox="0 0 100 ${ALT}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.map(p => p.map(v => v.toFixed(1)).join()).join(' ')}"/></svg>${enfeites}${nos}
+      <div class="placaMapa"><h2>${m.nome}</h2><p>${livre ? m.mecanica : `Vença o chefão da fase ${n0 - 1} para abrir.`}</p>${livre ? `<button data-treino="${k}">Treino livre ×${m.premio.toLocaleString('pt-BR')}</button>` : ''}</div></section>`;
+  }).reverse().join('');
+  return eu;
+}
+function posicao(n) { const f = FASES[n - 1]; return [noX(n), (MAPAS.length - 1 - f.mapa) * ALT + noY(f.i)]; }
+function porPino(n) { const [x, y] = posicao(n); $('pino').style.left = x + '%'; $('pino').style.top = y + 'px'; }
+let tAvanco;
+function mostrarTrilha(de) {
+  clearTimeout(tAvanco); desafio = null; combo = 0; limparTiro();
+  const eu = desenharTrilha(), rola = $('trilha'); irPara('trilha');
+  $('pino').style.transition = 'none'; porPino(de || eu); void $('pino').offsetWidth; $('pino').style.transition = '';
+  rola.scrollTop = 90 + posicao(de || eu)[1] - rola.clientHeight * .55;
+  if (de && de !== eu) { // o pino sobe para a fase nova e ela abre sozinha
+    tAvanco = setTimeout(() => { porPino(eu); rola.scrollTo({ top: 90 + posicao(eu)[1] - rola.clientHeight * .55, behavior: calmo ? 'auto' : 'smooth' }); tAvanco = setTimeout(() => verFase(eu), 1300); }, 350);
+  }
+}
+$('trilha').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; Som.ligar(); clearTimeout(tAvanco);
+  if (b.dataset.treino) { limparTiro(); carregarMapa(+b.dataset.treino); return treino(); }
+  const n = +b.dataset.n; if (aberta(n)) verFase(n); else avisar(`Passe a fase ${n - 1} para abrir esta`);
+});
+
+// Cartão da fase: o que fazer, com que arma e quanto precisa
+function verFase(n) {
+  clearTimeout(tAvanco); limparTiro(); desafio = null; combo = 0;
+  const f = faseVista = FASES[n - 1], m = MAPAS[f.mapa]; carregarMapa(f.mapa); dist = f.dists[0];
+  $('pTitulo').textContent = f.chefe ? `Fase ${n}: chefão ${CHEFE}` : `Fase ${n}`;
+  $('pMapa').textContent = `${m.nome}. ${m.mecanica}`;
+  $('pMeta').innerHTML = f.chefe ? '<b>Zere a vida dele</b><span>Derrube as pipocas que ele atira. Você tem 3 vidas.</span>' : `<b>Faça ${f.metas[0]} pontos</b><span>com ${TIROS} tiros para passar de fase</span>`;
+  $('pAneis').hidden = !!f.chefe;
+  const ms = f.dists.map(i => DISTANCIAS[i].m); $('pDist').textContent = f.chefe ? '24 m' : ms.length > 1 ? `${ms[0]} a ${ms[ms.length - 1]} m, muda a cada tiro` : ms[0] + ' m';
+  $('pVel').style.width = Math.min(100, (f.vel - .6) / .8 * 100) + '%';
+  const a = ARMAS.find(x => x.id === f.arma), tem = prog.armas.includes(a.id), usa = prog.arma === a.id, melhor = ARMAS.findIndex(x => x.id === prog.arma) > ARMAS.indexOf(a), b = $('pArma');
+  $('pArmaNome').textContent = a.nome; b.disabled = usa || melhor;
+  b.textContent = usa ? 'Em uso' : melhor ? 'A sua é melhor' : tem ? 'Usar' : prog.moedas >= a.preco ? 'Comprar por ' + num(a.preco) : `Faltam ${num(a.preco - prog.moedas)}`;
+  b.onclick = () => { if (tem) { equipar(a.id); verFase(n); } else abrirLoja(a.id); };
+  irPara('preparo');
 }
 
 function entrar() {
-  limparTiro(); combo = 0; recarga = 0; mundo.alvos.forEach(a => { a.encolhe = 1; });
-  sortearVento(); if (desafio?.modo === 'chefe') { chefe = criarChefe(mundo, desafio.resta, desafio.forca); Som.chefe(); }
+  limparTiro(); combo = 0; recarga = 0; sortearVento();
+  if (desafio?.chefe) { chefe = criarChefe(mundo, desafio.vida, desafio.vel); Som.chefe(); }
   irPara('jogo'); [yaw, pitch] = direcao(alvoAtual());
 }
-function treino() { desafio = null; dist = prog.dist; botoesDistancia(); entrar(); avisar('Abra a mira, espere o centro passar pela cruz e atire', 3800); }
-
-function iniciarFase(k) {
-  if (!faseAberta(iMapa, k)) return;
-  const [modo, dists, recurso, metas, forca] = MAPAS[iMapa].fases[k];
-  desafio = { k, modo, dists, metas, forca, resta: recurso, pontos: 0, passo: 0, ganho: 0, valendo: false, acabou: false, espera: 0 };
-  dist = dists[0]; entrar(); atualizarMissao();
-  $('mMetas').innerHTML = chefe ? '' : metas.map(m => `<em style="left:${m / metas[2] * 100}%">★</em>`).join(''); atualizarMissao();
-  avisar(MODOS[modo].explica(recurso), 5000);
+function treino() { desafio = null; dist = prog.dist; botoesDistancia(); entrar(); avisar('Junte moedas à vontade. Aqui não se perde fase.', 3800); }
+function iniciarFase(n) {
+  if (!aberta(n)) return;
+  const f = FASES[n - 1]; carregarMapa(f.mapa);
+  desafio = { ...f, resta: TIROS, pontos: 0, passo: 0, ganho: 0, valendo: false, acabou: false, espera: 0 };
+  dist = f.dists[0]; entrar();
+  const topo = f.metas[2]; $('mMetas').innerHTML = chefe ? '' : f.metas.map((m, i) => `<em class="${i ? '' : 'min'}" style="left:${m / topo * 100}%">${i ? '★' : ''}</em>`).join('');
+  atualizarMissao();
+  avisar(chefe ? 'Acerte o ponto fraco e derrube as pipocas' : `Faça ${f.metas[0]} pontos em ${TIROS} tiros`, 4000);
 }
 function atualizarMissao() {
   $('missao').classList.toggle('luta', !!chefe);
@@ -153,19 +192,20 @@ function atualizarMissao() {
     $('mNome').textContent = CHEFE; $('mResta').innerHTML = [1, 2, 3].map(i => `<i class="vida${i > chefe.vidas ? ' foi' : ''}"></i>`).join('');
     $('mResta').setAttribute('aria-label', chefe.vidas + ' vidas'); $('mBarra').style.width = chefe.vida / chefe.max * 100 + '%'; return;
   }
-  const d = desafio, un = d.modo === 'moscas' ? 'moscas' : d.modo === 'semerrar' ? 'acertos' : 'pontos';
-  $('mNome').textContent = `Fase ${d.k + 1}: ${d.pontos} ${un}`;
-  $('mResta').textContent = d.modo === 'relogio' ? Math.ceil(d.resta) + ' s' : d.modo === 'semerrar' ? 'Não erre' : `${d.resta} ${d.resta === 1 ? 'tiro' : 'tiros'}`;
+  const d = desafio, passou = d.pontos >= d.metas[0]; $('mResta').removeAttribute('aria-label');
+  $('mNome').textContent = passou ? `Fase ${d.n}: passou! ${d.pontos} pontos` : `Fase ${d.n}: ${d.pontos} de ${d.metas[0]} pontos`;
+  $('mResta').textContent = `${d.resta} ${d.resta === 1 ? 'tiro' : 'tiros'}`;
+  $('missao').classList.toggle('passou', passou);
   $('mBarra').style.width = Math.min(100, d.pontos / d.metas[2] * 100) + '%';
   [...$('mMetas').children].forEach((e, i) => e.classList.toggle('ok', d.pontos >= d.metas[i]));
 }
 function depoisDoTiro(x) {
   const d = desafio; if (!d || d.acabou || chefe) return;
-  if (d.modo === 'moscas') d.pontos += x === 5; else if (d.modo === 'semerrar') { d.pontos += x > 0; mundo.alvos[dist].encolhe *= x ? .9 : 1; } else d.pontos += x;
-  if (d.modo === 'percurso') { d.passo++; dist = d.dists[d.passo % d.dists.length]; }
-  if (d.modo === 'semerrar' ? !x || d.pontos >= d.metas[2] : d.resta <= 0) { d.acabou = true; d.espera = .9; }
+  d.pontos += x; d.passo++; dist = d.dists[d.passo % d.dists.length];
+  if (d.resta <= 0) { d.acabou = true; d.espera = .9; }
   atualizarMissao();
 }
+
 // ---------- Chefão ----------
 function golpeNoChefe(x, naPipoca) {
   if (desafio.acabou) return;
@@ -186,22 +226,25 @@ function eventoDoChefe(ev) {
   }
 }
 function terminar() {
-  const d = desafio, m = MAPAS[iMapa], chave = m.id + d.k, antes = prog.estrelas[chave] || 0, n = d.metas.filter(x => d.pontos >= x).length;
-  const abertosAntes = MAPAS.filter((_, i) => mapaAberto(i)).length;
-  const lutou = d.modo === 'chefe', extra = Math.max(0, n - antes) * 100 * (iMapa + 1) + (lutou && n && !antes ? 1000 * (iMapa + 1) : 0);
-  if (n > antes) prog.estrelas[chave] = n;
-  prog.moedas += extra; salvar();
-  const novo = MAPAS.filter((_, i) => mapaAberto(i)).length > abertosAntes ? MAPAS[abertosAntes] : null;
-  $('fimTitulo').textContent = ['Quase!', 'Passou!', 'Mandou bem!', 'Fase perfeita!'][n];
-  if (lutou) $('fimTitulo').textContent = n ? `${CHEFE} derrotado!` : 'O Barão venceu';
+  const d = desafio, antes = prog.fases[d.n] || 0, n = d.metas.filter(x => d.pontos >= x).length, lutou = d.chefe, passou = n > 0, novo = passou && !antes;
+  const bonusFase = Math.max(0, n - antes) * 60 * (d.mapa + 1) + (novo ? (lutou ? 1500 : 150) * (d.mapa + 1) : 0);
+  const xp = lutou ? (passou ? 250 : 20) : d.pontos * 2 + (passou ? 40 : 0), nv0 = nivelDe(prog.xp).nivel;
+  prog.xp += xp; const nv = nivelDe(prog.xp), subiu = nv.nivel > nv0, presente = subiu ? nv.nivel * 100 : 0;
+  if (n > antes) prog.fases[d.n] = n;
+  prog.moedas += bonusFase + presente; salvar();
+  $('fimTitulo').textContent = lutou ? (passou ? `${CHEFE} derrotado!` : 'O Barão venceu') : passou ? `Passou da fase ${d.n}!` : 'Não foi desta vez';
   $('fimEstrelas').innerHTML = icones(n); $('fimEstrelas').setAttribute('aria-label', n + ' de 3 estrelas');
-  $('fimTexto').textContent = (n ? `Você ganhou ${num(d.ganho + extra)} moedas${extra ? `, sendo ${num(extra)} ${lutou && !antes ? 'pela primeira vitória' : 'pelas estrelas novas'}` : ''}.` : (lutou ? 'Derrube as pipocas antes que cheguem em você.' : `Fez ${d.pontos}, precisava de ${d.metas[0]}.`) + ` Você ficou com ${num(d.ganho)} moedas.`) + (novo ? ` Mapa novo aberto: ${novo.nome}!` : '');
-  const b = $('fimProxima'), prox = d.k + 1;
-  const seguinte = novo || (lutou && n && mapaAberto(iMapa + 1) ? MAPAS[iMapa + 1] : null);
-  b.hidden = !seguinte && !(prox < m.fases.length && faseAberta(iMapa, prox)); b.textContent = novo ? 'Ver mapa novo' : seguinte ? 'Próximo mapa' : 'Próxima fase';
-  b.onclick = () => seguinte ? mostrarMapa(MAPAS.indexOf(seguinte)) : iniciarFase(prox);
-  $('fimRepetir').onclick = () => iniciarFase(d.k);
-  if (n) Som.fim(n); else Som.erro();
+  const falta = d.metas[0] - d.pontos, prox = FASES[d.n];
+  $('fimTexto').textContent = lutou ? (passou ? (novo && prox ? `Cenário novo aberto: ${MAPAS[prox.mapa].nome}!` : 'O Barão virou pipoca de novo.') : 'Derrube as pipocas antes que cheguem em você. Tente outra vez.')
+    : passou ? `Você fez ${d.pontos} pontos. O mínimo era ${d.metas[0]}.` : `Você fez ${d.pontos} de ${d.metas[0]} pontos. ${falta === 1 ? 'Faltou 1' : 'Faltaram ' + falta}: repita a fase para continuar.`;
+  $('fimGanhos').innerHTML = `<span><i class="moeda"></i>+${num(d.ganho + bonusFase + presente)}</span><span>+${xp} de experiência</span>`;
+  $('fimNivel').textContent = subiu ? `Subiu para o nível ${nv.nivel}! Ganhou ${num(presente)} moedas` : `Nível ${nv.nivel}: faltam ${nv.pede - nv.tem} para o próximo`;
+  $('fimXp').style.width = nv.tem / nv.pede * 100 + '%';
+  const b = $('fimProxima'), outro = $('fimRepetir');
+  b.textContent = !passou ? 'Repetir a fase' : prox ? `Ir para a fase ${prox.n}` : 'Ver a trilha';
+  b.onclick = () => !passou ? iniciarFase(d.n) : novo && prox ? mostrarTrilha(d.n) : prox ? verFase(prox.n) : mostrarTrilha();
+  outro.textContent = passou ? 'Repetir' : 'Trocar arma'; outro.onclick = () => passou ? iniciarFase(d.n) : verFase(d.n);
+  if (passou) Som.fim(n); else Som.erro();
   irPara('fim');
 }
 
@@ -222,7 +265,7 @@ function cruzar(alvo, dir, z) {
 }
 function avaliar(alvo, dir) {
   const p = cruzar(alvo, dir, .08), pesado = arma.poder === 'pesado', cy = alvo.y + alvo.dy;
-  if (!pesado) p.x += vento * alvo.raio * (.4 + .1 * alvo.i) * (desafio ? desafio.forca : 1);
+  if (!pesado) p.x += vento * alvo.raio * (.4 + .1 * alvo.i) * (desafio ? desafio.vel : 1);
   if (!pesado) for (const m of alvo.pedras) if (m.visible) { const q = cruzar(alvo, dir, m.position.z); if (Math.hypot(q.x - m.position.x, q.y - m.position.y) < alvo.raio * .42) return { bateu: true, local: q, d: 9 }; }
   let x = p.x - alvo.dx, y = p.y - cy, d = Math.hypot(x, y) / (alvo.raio * Math.max(.02, alvo.escala));
   if (arma.poder === 'ima' && d < 1.25) { x *= .6; y *= .6; d *= .6; }
@@ -230,7 +273,7 @@ function avaliar(alvo, dir) {
 }
 
 function atirar() {
-  if (tela !== 'jogo' || recarga > 0 || voando || desafio && (desafio.acabou || desafio.modo !== 'semerrar' && desafio.resta <= 0)) return;
+  if (tela !== 'jogo' || recarga > 0 || voando || desafio && (desafio.acabou || desafio.resta <= 0)) return;
   if (!mirando) return avisar('Toque em Mirar primeiro');
   if (abertura < .85) return;
   Som.tiro(arma.id); try { navigator.vibrate?.(25); } catch {}
@@ -251,7 +294,7 @@ function atirar() {
     m.position.copy(ini); return { m, ini, fim, r, acertou };
   });
   voando = { balas, t: 0, dur: .07 + alvo.m * .0026, alvo, melhor };
-  if (desafio && porTiros(desafio.modo)) { desafio.resta--; atualizarMissao(); }
+  if (desafio && !desafio.chefe) { desafio.resta--; atualizarMissao(); }
 }
 
 function chegar({ balas, alvo, melhor }) {
@@ -306,8 +349,9 @@ function vitrineArma(i) {
   const b = $('comprar'); b.disabled = usa || (!tem && prog.moedas < a.preco);
   b.textContent = usa ? 'Em uso' : tem ? 'Usar esta' : prog.moedas >= a.preco ? `Comprar por ${num(a.preco)}` : `Faltam ${num(a.preco - prog.moedas)} moedas`;
 }
-$('abrirLoja').addEventListener('click', () => { if (voando) return; Som.ligar(); voltarPara = tela; vitrineArma(ARMAS.findIndex(a => a.id === prog.arma)); irPara('loja'); });
-$('fecharLoja').addEventListener('click', () => { if (voltarPara === 'jogo') botoesDistancia(); irPara(voltarPara); });
+function abrirLoja(id) { if (voando) return; Som.ligar(); clearTimeout(tAvanco); voltarPara = tela; vitrineArma(ARMAS.findIndex(a => a.id === id)); irPara('loja'); }
+$('abrirLoja').addEventListener('click', () => abrirLoja(prog.arma));
+$('fecharLoja').addEventListener('click', () => { if (voltarPara === 'preparo') return verFase(faseVista.n); if (voltarPara === 'jogo') botoesDistancia(); irPara(voltarPara); });
 $('anterior').addEventListener('click', () => vitrineArma(idxLoja - 1));
 $('proxima').addEventListener('click', () => vitrineArma(idxLoja + 1));
 $('comprar').addEventListener('click', () => {
@@ -315,11 +359,9 @@ $('comprar').addEventListener('click', () => {
   if (!prog.armas.includes(a.id)) { if (prog.moedas < a.preco) return; prog.moedas -= a.preco; prog.armas.push(a.id); Som.compra(); }
   equipar(a.id); vitrineArma(idxLoja); placar();
 });
-$('mapaAnterior').addEventListener('click', () => mostrarMapa(iMapa - 1));
-$('mapaProximo').addEventListener('click', () => mostrarMapa(iMapa + 1));
-$('treino').addEventListener('click', () => { Som.ligar(); treino(); });
-$('sair').addEventListener('click', () => mostrarMapa(iMapa));
-$('fimMapas').addEventListener('click', () => mostrarMapa(iMapa));
+$('sair').addEventListener('click', () => mostrarTrilha());
+$('fimMapas').addEventListener('click', () => mostrarTrilha());
+$('pJogar').addEventListener('click', () => { Som.ligar(); iniciarFase(faseVista.n); });
 
 // ---------- Entradas: pointerdown para não atrasar o tiro ----------
 $('atirar').addEventListener('pointerdown', e => { e.preventDefault(); Som.ligar(); atirar(); });
@@ -332,20 +374,19 @@ addEventListener('keydown', e => {
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('pointerup', () => Som.ligar()); // iOS só libera som no fim do toque
-$('jogar').addEventListener('click', () => { Som.ligar(); mostrarMapa(iMapa); });
+$('jogar').addEventListener('click', () => { Som.ligar(); mostrarTrilha(); });
 
 // ---------- Laço ----------
 function passo(dt) {
   const mapa = MAPAS[iMapa], jogando = tela === 'jogo', d = desafio;
   tempo += dt;
   if (d && jogando) {
-    if (d.modo === 'relogio' && d.valendo && d.resta > 0) { const s = Math.ceil(d.resta); d.resta = Math.max(0, d.resta - dt); if (Math.ceil(d.resta) !== s) atualizarMissao(); if (d.resta === 0 && !voando) { d.acabou = true; d.espera = .5; } }
     if (d.acabou && (d.espera -= dt) <= 0) return terminar();
   }
   // Poder do Relógio Cuco: mira e alvo em câmera lenta, cronômetro não
   if (lento > 0) lento -= dt;
   const dj = lento > 0 ? dt * .45 : dt;
-  mundo.animar(tempo, dj, jogando && !chefe ? dist : -1, d ? d.forca : 1, vento, d && d.modo === 'semerrar' ? .9 ** d.pontos : 1);
+  mundo.animar(tempo, dj, jogando && !chefe ? dist : -1, d ? d.vel : 1, vento);
   if (chefe) { const ev = chefe.atualizar(dj, tempo, jogando && d && d.valendo && !d.acabou); if (ev) eventoDoChefe(ev); }
   if (recarga > 0) { recarga = Math.max(0, recarga - dt); $('atirar').style.setProperty('--carga', recarga / fis.recarga); }
   abertura += ((mirando ? 1 : 0) - abertura) * (1 - Math.exp(-dt * 13)); if (abertura < .002) abertura = 0;
@@ -353,11 +394,11 @@ function passo(dt) {
 
   const alvo = alvoAtual(), q = 1 - Math.exp(-dt * 6);
   let [ty, tp] = direcao(alvo);
-  if (tela === 'mapas') { ty = Math.sin(tempo * .15) * .16; tp = largura < altura ? -.26 : 0; if (largura >= altura) ty -= .2; }
+  if (tela === 'preparo') { ty = Math.sin(tempo * .15) * .16; tp = largura < altura ? -.26 : 0; if (largura >= altura) ty -= .2; }
   yaw += (ty - yaw) * q; pitch += (tp - pitch) * q;
 
   // Balanço em "oito": cruza o centro duas vezes por volta, com pequenas variações para não virar decoreba.
-  fase += dj * fis.ritmo * (1 + .25 * Math.sin(tempo * .7));
+  fase += dj * fis.ritmo * (d ? d.vel : 1) * (1 + .25 * Math.sin(tempo * .7));
   const A = fis.balanco * (mapa.balanco || 1) * abertura * (1 + .15 * Math.sin(tempo * .9));
   const sx = A * Math.sin(fase) + A * .07 * Math.sin(tempo * 2.3);
   const sy = A * (mapa.formaY || .62) * Math.sin(fase * 2 + .35 * Math.sin(tempo * .5)) + A * (mapa.formaY ? .02 : .07) * Math.cos(tempo * 1.9);
@@ -400,15 +441,16 @@ function quadro(t) {
   regular(t - antes);
   const dt = Math.min(.05, Math.max(0, (t - antes) / 1000)); antes = t;
   passo(dt);
+  if (tela === 'trilha') return; // a trilha cobre a tela toda
   if (tela !== 'loja') renderer.render(mundo.cena, cam);
   else { modeloLoja.rotation.y += dt * .7; renderer.render(vitrine, camLoja); }
 }
 
-carregarMapa(prog.mapa); equipar(prog.arma); botoesDistancia(); placar();
+carregarMapa(FASES[atual() - 1].mapa); equipar(prog.arma); botoesDistancia(); placar();
 [yaw, pitch] = direcao(mundo.alvos[dist]);
 $('carregando').hidden = true; $('jogar').hidden = false;
 requestAnimationFrame(quadro);
 
 // Para testes no console
-window.pipoco = { prog, cam, renderer, atirar, mirar, passo, equipar, mostrarMapa, iniciarFase, treino, avaliar, get mundo() { return mundo; }, get dist() { return dist; }, get alvo() { return alvoAtual(); }, get chefe() { return chefe; }, get desafio() { return desafio; }, get tela() { return tela; }, get pronto() { return recarga <= 0 && !voando && abertura > .9; } };
+window.pipoco = { prog, cam, renderer, atirar, mirar, passo, equipar, mostrarTrilha, verFase, iniciarFase, treino, avaliar, get mundo() { return mundo; }, get dist() { return dist; }, get alvo() { return alvoAtual(); }, get chefe() { return chefe; }, get desafio() { return desafio; }, get tela() { return tela; }, get pronto() { return recarga <= 0 && !voando && abertura > .9; } };
 }
