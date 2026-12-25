@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pipoco tiro ao alvo</title>
-<meta name="claude:search" content="Jogo 3D de tiro ao alvo para celular, em português. O jogador abre a mira, espera o centro passar pela cruz e atira na hora certa. São cinco mapas com mecânicas próprias (parado, maré, vento, fantasmas e meteoros), 30 fases com estrelas e 11 armas de brinquedo com poderes. Arcade, mobile shooting range, carnival game.">
+<meta name="claude:search" content="Jogo 3D de tiro ao alvo para celular, em português. O jogador abre a mira, espera o centro passar pela cruz e atira na hora certa. São cinco mapas com mecânicas próprias (parado, maré, vento, fantasmas e meteoros), 30 fases com estrelas, um chefão no fim de cada mapa e 11 armas de brinquedo com poderes. Arcade, mobile shooting range, carnival game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2b97a8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -33,6 +33,7 @@
   <div class="linha"><span id="mNome"></span><b id="mResta"></b></div>
   <div class="barra"><i id="mBarra"></i><span id="mMetas"></span></div>
 </div>
+<div id="dano" aria-hidden="true"></div>
 <div id="vento" hidden><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M2 8H22V1L39 12L22 23V16H2Z"/></svg><b id="vForca"></b></div>
 <div id="aviso" role="status" aria-live="polite"></div>
 <div id="premio" aria-hidden="true"></div>
@@ -89,6 +90,7 @@
 <script src="js/armas.js"></script>
 <script src="js/mundo.js"></script>
 <script src="js/mapas.js"></script>
+<script src="js/chefe.js"></script>
 <script src="js/som.js"></script>
 <script src="js/jogo.js"></script>
 </body>

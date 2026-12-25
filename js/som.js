@@ -28,6 +28,8 @@ const Som = (() => {
     erro: () => nota(200, 90, .28, 'sawtooth', .08),
     mira: () => nota(420, 700, .06, 'sine', .12),
     fim: n => [523, 659, 784, 1047].slice(0, n + 1).forEach((f, i) => nota(f, f, .22, 'triangle', .28, i * .16)),
+    chefe: () => { nota(95, 55, .5, 'sawtooth', .22); nota(142, 70, .5, 'square', .08, .05); },
+    dano: () => { nota(260, 40, .4, 'square', .22); nota(90, 40, .3, 'sawtooth', .2); },
     compra: () => [523, 659, 784, 1047].forEach((f, i) => nota(f, f, .16, 'triangle', .25, i * .08))
   };
 })();

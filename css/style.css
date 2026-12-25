@@ -109,3 +109,8 @@ dd i{display:block;height:100%;border-radius:7px;background:#17798a}
 #abrirLoja{position:relative}#abrirLoja.novo::after{content:"";position:absolute;top:-2px;right:-2px;width:16px;height:16px;border-radius:50%;background:var(--tomate);border:3px solid var(--creme)}
 .linha>:last-child{white-space:nowrap}
 @media(orientation:landscape) and (max-height:520px){:is(#mapas,#fim) .painel{padding-top:16px}#mapas .grande{min-height:50px}#missao{width:240px}}
+#fases .chefe{grid-column:1/-1;min-height:58px;display:flex;align-items:center;justify-content:center;gap:12px;background:var(--tomate);box-shadow:0 4px 0 var(--tomate2)}
+#fases .chefe small{font-size:15px}#fases .chefe:disabled{background:#ecd6a6;box-shadow:none}
+.luta .barra{height:16px;border-radius:8px}.luta .barra i{background:var(--tomate);border-radius:8px}
+.vida{display:inline-block;width:19px;height:19px;margin-left:5px;border-radius:50% 50% 46% 46%;background:var(--tomate);clip-path:path("M9.5 18 1.5 9.5A4.8 4.8 0 0 1 9.5 3.5 4.8 4.8 0 0 1 17.5 9.5Z")}.vida.foi{background:#d5bf92}
+#dano{position:absolute;inset:0;background:var(--tomate);opacity:0;pointer-events:none}#dano.on{animation:dano .5s ease-out}@keyframes dano{0%{opacity:.65}100%{opacity:0}}

@@ -2,7 +2,7 @@
 // Fase: [modo, distâncias, recurso, metas de 1, 2 e 3 estrelas, força da mecânica]
 //   tiros    = some pontos com N tiros         relogio = some pontos em N segundos
 //   moscas   = acerte o centro com N tiros     percurso = o alvo muda a cada tiro
-//   semerrar = o alvo encolhe, errou acabou
+//   semerrar = o alvo encolhe, errou acabou     chefe   = vida do Barão no recurso; estrelas = vidas que sobram
 function pernas(corpo, placa, d, y) {
   for (const s of [-1, 1]) peca(corpo, caixa(.13 * d.raio, y * 1.5, .1), '#5f3320', [s * d.raio * .62, y * .7, -.22], [-.09, 0, s * .16]);
 }
@@ -16,7 +16,8 @@ const MAPAS = [
     altura: r => r + .75, suporte: pernas,
     fases: [
       ['tiros', [0], 6, [10, 16, 23], 1], ['tiros', [1], 6, [9, 14, 20], 1], ['relogio', [1], 25, [10, 18, 26], 1],
-      ['moscas', [0], 8, [1, 3, 5], 1], ['percurso', [0, 1, 2, 3], 8, [8, 14, 20], 1], ['semerrar', [2], 0, [3, 6, 10], 1]
+      ['moscas', [0], 8, [1, 3, 5], 1], ['percurso', [0, 1, 2, 3], 8, [8, 14, 20], 1], ['semerrar', [2], 0, [3, 6, 10], 1],
+      ['chefe', [1], 24, [1, 2, 3], 0.9]
     ],
     montar({ cena, sorte, livre, espalhar, tufos, nuvens, morros, anim }) {
       tufos(1500, new THREE.ConeGeometry(.16, .8, 4), ['#f7c64d', '#e09a2b', '#ffd873'], .3);
@@ -53,7 +54,8 @@ const MAPAS = [
     },
     fases: [
       ['tiros', [0], 7, [9, 15, 22], .8], ['tiros', [1], 7, [8, 14, 20], .9], ['relogio', [0], 25, [10, 18, 26], 1.1],
-      ['percurso', [0, 1, 2], 8, [8, 14, 20], 1], ['moscas', [1], 10, [1, 2, 4], .9], ['semerrar', [1], 0, [3, 6, 9], 1]
+      ['percurso', [0, 1, 2], 8, [8, 14, 20], 1], ['moscas', [1], 10, [1, 2, 4], .9], ['semerrar', [1], 0, [3, 6, 9], 1],
+      ['chefe', [1], 30, [1, 2, 3], 1]
     ],
     montar({ cena, sorte, espalhar, tufos, nuvens, anim }) {
       const espuma = tufos(420, new THREE.CylinderGeometry(.55, .55, .03, 10).scale(1.6, 1, .22), ['#7fdbe0', '#c9f3ee', '#4fbccb'], .03);
@@ -90,7 +92,8 @@ const MAPAS = [
     altura: r => r + .75, suporte: pernas, vento: true, formaY: .1,
     fases: [
       ['tiros', [1], 7, [8, 14, 21], .7], ['tiros', [2], 7, [8, 13, 19], .9], ['relogio', [1], 25, [10, 17, 25], 1],
-      ['moscas', [1], 10, [1, 3, 5], 1], ['percurso', [1, 2, 3, 4], 9, [8, 14, 20], 1], ['semerrar', [2], 0, [3, 5, 8], 1.1]
+      ['moscas', [1], 10, [1, 3, 5], 1], ['percurso', [1, 2, 3, 4], 9, [8, 14, 20], 1], ['semerrar', [2], 0, [3, 5, 8], 1.1],
+      ['chefe', [1], 38, [1, 2, 3], 1.05]
     ],
     montar({ cena, sorte, espalhar, tufos, nuvens, anim }) {
       tufos(380, new THREE.DodecahedronGeometry(.16, 0), ['#c26a3a', '#f0a562', '#a84e30'], .05);
@@ -137,7 +140,8 @@ const MAPAS = [
     },
     fases: [
       ['tiros', [0], 8, [9, 15, 21], .9], ['relogio', [1], 30, [7, 12, 18], 1], ['tiros', [2], 8, [8, 13, 19], 1],
-      ['moscas', [1], 10, [1, 2, 4], 1], ['percurso', [0, 1, 2, 3], 10, [9, 15, 22], 1.1], ['semerrar', [1], 0, [2, 5, 8], 1.1]
+      ['moscas', [1], 10, [1, 2, 4], 1], ['percurso', [0, 1, 2, 3], 10, [9, 15, 22], 1.1], ['semerrar', [1], 0, [2, 5, 8], 1.1],
+      ['chefe', [1], 34, [1, 2, 3], 1.1]
     ],
     montar({ cena, sorte, espalhar, tufos, estrelas, morros, anim }) {
       estrelas(260);
@@ -177,7 +181,8 @@ const MAPAS = [
     },
     fases: [
       ['tiros', [0], 8, [8, 13, 18], .8], ['tiros', [1], 8, [8, 13, 19], .9], ['relogio', [1], 30, [8, 14, 20], 1],
-      ['percurso', [0, 1, 2, 3], 10, [9, 15, 23], 1], ['moscas', [2], 12, [1, 2, 4], .9], ['semerrar', [1], 0, [2, 5, 8], 1.1]
+      ['percurso', [0, 1, 2, 3], 10, [9, 15, 23], 1], ['moscas', [2], 12, [1, 2, 4], .9], ['semerrar', [1], 0, [2, 5, 8], 1.1],
+      ['chefe', [1], 42, [1, 2, 3], 1.2]
     ],
     montar({ cena, sorte, espalhar, tufos, estrelas, anim }) {
       estrelas(420);
@@ -209,5 +214,6 @@ const MODOS = {
   relogio: { nome: 'Relógio', explica: n => `Some pontos em ${n} segundos. Tiros à vontade.` },
   moscas: { nome: 'Só mosca', explica: n => `Só vale o centro amarelo. Você tem ${n} tiros.` },
   percurso: { nome: 'Percurso', explica: n => `A distância muda a cada tiro. São ${n} tiros.` },
-  semerrar: { nome: 'Sem errar', explica: () => 'O alvo encolhe a cada acerto. Errou, acabou.' }
+  semerrar: { nome: 'Sem errar', explica: () => 'O alvo encolhe a cada acerto. Errou, acabou.' },
+  chefe: { nome: 'Barão Milhão', explica: () => 'Acerte o ponto fraco e derrube as pipocas que ele atira. Você tem 3 vidas.' }
 };

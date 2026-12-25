@@ -18,7 +18,7 @@ try {
 } catch {}
 const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(prog)); } catch {} };
 const total = () => Object.values(prog.estrelas).reduce((a, b) => a + b, 0);
-const mapaAberto = i => total() >= MAPAS[i].estrelas;
+const mapaAberto = i => !!MAPAS[i] && total() >= MAPAS[i].estrelas;
 if (!mapaAberto(prog.mapa)) prog.mapa = 0;
 
 // ---------- 3D ----------
@@ -51,8 +51,10 @@ addEventListener('resize', ajustar); ajustar();
 let mundo, iMapa = -1, tela = 'intro', voltarPara = 'mapas';
 let arma, fis, modelo, mirando = false, abertura = 0, recarga = 0, combo = 0, coice = 0, coiceArma = 0;
 let fase = Math.random() * 6, tempo = 0, yaw = 0, pitch = 0, voando = null, modeloLoja, idxLoja = 0;
-let dist = prog.dist, vento = 0, lento = 0, desafio = null; // desafio = fase em andamento; null = treino livre
+let dist = prog.dist, vento = 0, lento = 0, chefe = null, zoomAtual = 1, desafio = null; // desafio = fase em andamento; null = treino livre
 const tan = Math.tan, rad = Math.PI / 180;
+const alvoAtual = () => chefe ? chefe.alvo : mundo.alvos[dist];
+const porTiros = m => m === 'tiros' || m === 'moscas' || m === 'percurso';
 const direcao = a => { const v = a.centro.clone().sub(OLHO); return [Math.atan2(-v.x, -v.z), Math.atan2(v.y, Math.hypot(v.x, v.z))]; };
 const pedacos = [], geoConfete = new THREE.PlaneGeometry(1, .7);
 
@@ -69,6 +71,7 @@ function carregarMapa(i) {
   renderer.shadowMap.needsUpdate = true; // sombras calculadas uma vez por mapa
 }
 function limparTiro() {
+  if (chefe) { chefe.remover(); chefe = null; }
   if (voando) voando.balas.forEach(b => mundo.cena.remove(b.m)); voando = null;
   pedacos.forEach(p => mundo.cena.remove(p.m)); pedacos.length = 0;
 }
@@ -117,13 +120,13 @@ function mostrarPremio(fala, valor) {
 // ---------- Mapas e fases ----------
 const faseAberta = (m, i) => mapaAberto(m) && (i === 0 || prog.estrelas[MAPAS[m].id + (i - 1)] > 0);
 function mostrarMapa(i) {
-  desafio = null; combo = 0; carregarMapa((i + MAPAS.length) % MAPAS.length);
+  desafio = null; combo = 0; limparTiro(); carregarMapa((i + MAPAS.length) % MAPAS.length);
   const m = MAPAS[iMapa], aberto = mapaAberto(iMapa);
   if (aberto) { prog.mapa = iMapa; salvar(); }
   $('nomeMapa').textContent = m.nome;
   const falta = m.estrelas - total();
   $('textoMapa').textContent = m.mecanica + (aberto ? '' : ` Junte mais ${falta} ${falta === 1 ? 'estrela' : 'estrelas'} para abrir.`);
-  $('fases').innerHTML = m.fases.map((f, k) => `<button ${faseAberta(iMapa, k) ? '' : 'disabled'} aria-label="Fase ${k + 1}, ${MODOS[f[0]].nome}, ${prog.estrelas[m.id + k] || 0} de 3 estrelas">${k + 1}<small>${MODOS[f[0]].nome}</small><span class="est">${icones(prog.estrelas[m.id + k] || 0)}</span></button>`).join('');
+  $('fases').innerHTML = m.fases.map((f, k) => `<button ${faseAberta(iMapa, k) ? '' : 'disabled'} ${f[0] === 'chefe' ? 'class="chefe"' : ''} aria-label="Fase ${k + 1}, ${MODOS[f[0]].nome}, ${prog.estrelas[m.id + k] || 0} de 3 estrelas">${f[0] === 'chefe' ? 'Chefão' : k + 1}<small>${MODOS[f[0]].nome}</small><span class="est">${icones(prog.estrelas[m.id + k] || 0)}</span></button>`).join('');
   [...$('fases').children].forEach((b, k) => b.addEventListener('click', () => { Som.ligar(); iniciarFase(k); }));
   $('treino').disabled = !aberto; $('treino').textContent = aberto ? `Treino livre ×${m.premio.toLocaleString('pt-BR')}` : 'Mapa fechado';
   irPara('mapas');
@@ -131,7 +134,8 @@ function mostrarMapa(i) {
 
 function entrar() {
   limparTiro(); combo = 0; recarga = 0; mundo.alvos.forEach(a => { a.encolhe = 1; });
-  sortearVento(); irPara('jogo'); [yaw, pitch] = direcao(mundo.alvos[dist]);
+  sortearVento(); if (desafio?.modo === 'chefe') { chefe = criarChefe(mundo, desafio.resta, desafio.forca); Som.chefe(); }
+  irPara('jogo'); [yaw, pitch] = direcao(alvoAtual());
 }
 function treino() { desafio = null; dist = prog.dist; botoesDistancia(); entrar(); avisar('Abra a mira, espere o centro passar pela cruz e atire', 3800); }
 
@@ -140,10 +144,15 @@ function iniciarFase(k) {
   const [modo, dists, recurso, metas, forca] = MAPAS[iMapa].fases[k];
   desafio = { k, modo, dists, metas, forca, resta: recurso, pontos: 0, passo: 0, ganho: 0, valendo: false, acabou: false, espera: 0 };
   dist = dists[0]; entrar(); atualizarMissao();
-  $('mMetas').innerHTML = metas.map(m => `<em style="left:${m / metas[2] * 100}%">★</em>`).join(''); atualizarMissao();
+  $('mMetas').innerHTML = chefe ? '' : metas.map(m => `<em style="left:${m / metas[2] * 100}%">★</em>`).join(''); atualizarMissao();
   avisar(MODOS[modo].explica(recurso), 5000);
 }
 function atualizarMissao() {
+  $('missao').classList.toggle('luta', !!chefe);
+  if (chefe) {
+    $('mNome').textContent = CHEFE; $('mResta').innerHTML = [1, 2, 3].map(i => `<i class="vida${i > chefe.vidas ? ' foi' : ''}"></i>`).join('');
+    $('mResta').setAttribute('aria-label', chefe.vidas + ' vidas'); $('mBarra').style.width = chefe.vida / chefe.max * 100 + '%'; return;
+  }
   const d = desafio, un = d.modo === 'moscas' ? 'moscas' : d.modo === 'semerrar' ? 'acertos' : 'pontos';
   $('mNome').textContent = `Fase ${d.k + 1}: ${d.pontos} ${un}`;
   $('mResta').textContent = d.modo === 'relogio' ? Math.ceil(d.resta) + ' s' : d.modo === 'semerrar' ? 'Não erre' : `${d.resta} ${d.resta === 1 ? 'tiro' : 'tiros'}`;
@@ -151,25 +160,46 @@ function atualizarMissao() {
   [...$('mMetas').children].forEach((e, i) => e.classList.toggle('ok', d.pontos >= d.metas[i]));
 }
 function depoisDoTiro(x) {
-  const d = desafio; if (!d || d.acabou) return;
+  const d = desafio; if (!d || d.acabou || chefe) return;
   if (d.modo === 'moscas') d.pontos += x === 5; else if (d.modo === 'semerrar') { d.pontos += x > 0; mundo.alvos[dist].encolhe *= x ? .9 : 1; } else d.pontos += x;
   if (d.modo === 'percurso') { d.passo++; dist = d.dists[d.passo % d.dists.length]; }
   if (d.modo === 'semerrar' ? !x || d.pontos >= d.metas[2] : d.resta <= 0) { d.acabou = true; d.espera = .9; }
   atualizarMissao();
 }
+// ---------- Chefão ----------
+function golpeNoChefe(x, naPipoca) {
+  if (desafio.acabou) return;
+  if (naPipoca) return chefe.pararPipoca();
+  const mudou = chefe.ferir(x); atualizarMissao();
+  if (chefe.morto) {
+    desafio.pontos = chefe.vidas; desafio.acabou = true; desafio.espera = 2.4; Som.fim(3); mostrarPremio('Virou pipoca!');
+    for (const y of [2, 5, 8]) confete(new THREE.Vector3(0, y, -22), ['#fff6d6', '#ffd873', '#e2391f', '#ffc637'], 40, { raio: 2.2 });
+  } else if (mudou) { Som.chefe(); avisar(chefe.etapa === 1 ? 'O ponto fraco agora troca de lugar!' : 'O Barão ficou furioso!'); }
+}
+function eventoDoChefe(ev) {
+  if (ev === 'preparou') { Som.chefe(); avisar('Lá vem pipoca! Atire nela', 1800); }
+  if (ev === 'atingiu') {
+    chefe.vidas--; combo = 0; coice = 2; Som.dano(); try { navigator.vibrate?.(120); } catch {}
+    const f = $('dano'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+    mostrarPremio('Levou pipocada!'); placar(); atualizarMissao();
+    if (!chefe.vidas) { desafio.pontos = 0; desafio.acabou = true; desafio.espera = 1.1; }
+  }
+}
 function terminar() {
   const d = desafio, m = MAPAS[iMapa], chave = m.id + d.k, antes = prog.estrelas[chave] || 0, n = d.metas.filter(x => d.pontos >= x).length;
   const abertosAntes = MAPAS.filter((_, i) => mapaAberto(i)).length;
-  const extra = Math.max(0, n - antes) * 100 * (iMapa + 1);
+  const lutou = d.modo === 'chefe', extra = Math.max(0, n - antes) * 100 * (iMapa + 1) + (lutou && n && !antes ? 1000 * (iMapa + 1) : 0);
   if (n > antes) prog.estrelas[chave] = n;
   prog.moedas += extra; salvar();
   const novo = MAPAS.filter((_, i) => mapaAberto(i)).length > abertosAntes ? MAPAS[abertosAntes] : null;
   $('fimTitulo').textContent = ['Quase!', 'Passou!', 'Mandou bem!', 'Fase perfeita!'][n];
+  if (lutou) $('fimTitulo').textContent = n ? `${CHEFE} derrotado!` : 'O Barão venceu';
   $('fimEstrelas').innerHTML = icones(n); $('fimEstrelas').setAttribute('aria-label', n + ' de 3 estrelas');
-  $('fimTexto').textContent = (n ? `Você ganhou ${num(d.ganho + extra)} moedas${extra ? `, sendo ${num(extra)} pelas estrelas novas` : ''}.` : `Fez ${d.pontos}, precisava de ${d.metas[0]}. Você ficou com ${num(d.ganho)} moedas.`) + (novo ? ` Mapa novo aberto: ${novo.nome}!` : '');
+  $('fimTexto').textContent = (n ? `Você ganhou ${num(d.ganho + extra)} moedas${extra ? `, sendo ${num(extra)} ${lutou && !antes ? 'pela primeira vitória' : 'pelas estrelas novas'}` : ''}.` : (lutou ? 'Derrube as pipocas antes que cheguem em você.' : `Fez ${d.pontos}, precisava de ${d.metas[0]}.`) + ` Você ficou com ${num(d.ganho)} moedas.`) + (novo ? ` Mapa novo aberto: ${novo.nome}!` : '');
   const b = $('fimProxima'), prox = d.k + 1;
-  b.hidden = !novo && !(prox < m.fases.length && faseAberta(iMapa, prox)); b.textContent = novo ? 'Ver mapa novo' : 'Próxima fase';
-  b.onclick = () => novo ? mostrarMapa(MAPAS.indexOf(novo)) : iniciarFase(prox);
+  const seguinte = novo || (lutou && n && mapaAberto(iMapa + 1) ? MAPAS[iMapa + 1] : null);
+  b.hidden = !seguinte && !(prox < m.fases.length && faseAberta(iMapa, prox)); b.textContent = novo ? 'Ver mapa novo' : seguinte ? 'Próximo mapa' : 'Próxima fase';
+  b.onclick = () => seguinte ? mostrarMapa(MAPAS.indexOf(seguinte)) : iniciarFase(prox);
   $('fimRepetir').onclick = () => iniciarFase(d.k);
   if (n) Som.fim(n); else Som.erro();
   irPara('fim');
@@ -207,7 +237,7 @@ function atirar() {
   recarga = fis.recarga; coice = 1; coiceArma = 1;
 
   // O tiro vai exatamente para onde a cruz aponta, mais o desvio da arma e o vento.
-  const alvo = mundo.alvos[dist]; cam.updateMatrixWorld(true); mundo.cena.updateMatrixWorld();
+  const alvo = alvoAtual(); cam.updateMatrixWorld(true); mundo.cena.updateMatrixWorld();
   const tiros = Array.from({ length: arma.poder === 'triplo' ? 3 : 1 }, (_, i) => {
     const g = Math.random() * 7, r = Math.sqrt(Math.random()) * (fis.desvio + (i ? .3 * alvo.raio / alvo.m : 0));
     return avaliar(alvo, new THREE.Vector3(Math.cos(g) * r, Math.sin(g) * r, -1).normalize().transformDirection(cam.matrixWorld));
@@ -221,11 +251,13 @@ function atirar() {
     m.position.copy(ini); return { m, ini, fim, r, acertou };
   });
   voando = { balas, t: 0, dur: .07 + alvo.m * .0026, alvo, melhor };
-  if (desafio && desafio.modo !== 'relogio' && desafio.modo !== 'semerrar') { desafio.resta--; atualizarMissao(); }
+  if (desafio && porTiros(desafio.modo)) { desafio.resta--; atualizarMissao(); }
 }
 
 function chegar({ balas, alvo, melhor }) {
-  for (const b of balas) { mundo.cena.remove(b.m); b.m.geometry.dispose(); if (b.acertou) marcar(alvo, b.r); }
+  for (const b of balas) { mundo.cena.remove(b.m); b.m.geometry.dispose(); if (b.acertou && !alvo.semMarca) marcar(alvo, b.r); }
+  // A pipoca pode ter chegado, ou o alvo mudado, com o tiro no ar
+  if (chefe && alvo !== chefe.alvo) return;
   const a = ANEIS.find(n => melhor.d <= n.r), fim = balas.find(b => b.r === melhor).fim;
   if (!a) {
     combo = arma.poder === 'sequencia' ? Math.floor(combo / 2) : 0; Som.erro();
@@ -239,6 +271,7 @@ function chegar({ balas, alvo, melhor }) {
     mostrarPremio(a.fala, ganho); alvo.balanca = .16;
     confete(fim, a.x === 5 ? ['#ffc637', '#e2391f', '#fff4d9', '#17798a'] : [arma.municao, '#fff4d9'], a.x === 5 ? 46 : 8 + a.x * 4, alvo);
   }
+  if (chefe && a) golpeNoChefe(a.x, alvo === chefe.pipoca);
   placar(); depoisDoTiro(a ? a.x : 0); sortearVento();
 }
 function marcar(alvo, r) {
@@ -312,12 +345,13 @@ function passo(dt) {
   // Poder do Relógio Cuco: mira e alvo em câmera lenta, cronômetro não
   if (lento > 0) lento -= dt;
   const dj = lento > 0 ? dt * .45 : dt;
-  mundo.animar(tempo, dj, jogando ? dist : -1, d ? d.forca : 1, vento, d && d.modo === 'semerrar' ? .9 ** d.pontos : 1);
+  mundo.animar(tempo, dj, jogando && !chefe ? dist : -1, d ? d.forca : 1, vento, d && d.modo === 'semerrar' ? .9 ** d.pontos : 1);
+  if (chefe) { const ev = chefe.atualizar(dj, tempo, jogando && d && d.valendo && !d.acabou); if (ev) eventoDoChefe(ev); }
   if (recarga > 0) { recarga = Math.max(0, recarga - dt); $('atirar').style.setProperty('--carga', recarga / fis.recarga); }
   abertura += ((mirando ? 1 : 0) - abertura) * (1 - Math.exp(-dt * 13)); if (abertura < .002) abertura = 0;
   coice *= Math.exp(-dt * 6); coiceArma *= Math.exp(-dt * 9);
 
-  const alvo = mundo.alvos[dist], q = 1 - Math.exp(-dt * 6);
+  const alvo = alvoAtual(), q = 1 - Math.exp(-dt * 6);
   let [ty, tp] = direcao(alvo);
   if (tela === 'mapas') { ty = Math.sin(tempo * .15) * .16; tp = largura < altura ? -.26 : 0; if (largura >= altura) ty -= .2; }
   yaw += (ty - yaw) * q; pitch += (tp - pitch) * q;
@@ -333,7 +367,8 @@ function passo(dt) {
   // Zoom da arma, limitado para o alvo caber na luneta
   const meia = tan(baseFov * rad / 2), raioTela = meia * Math.min(largura * .47, altura * .33) / (altura / 2);
   const zoom = Math.max(1, Math.min(fis.zoom, raioTela * .92 / (alvo.raio * (1 + (mapa.alcance || 0)) / alvo.m)));
-  cam.fov = 2 * Math.atan(meia / (1 + (zoom - 1) * abertura)) / rad; cam.updateProjectionMatrix();
+  zoomAtual += (zoom - zoomAtual) * (abertura < .1 ? 1 : 1 - Math.exp(-dt * 9));
+  cam.fov = 2 * Math.atan(meia / (1 + (zoomAtual - 1) * abertura)) / rad; cam.updateProjectionMatrix();
 
   $('luneta').style.opacity = Math.min(1, Math.max(0, (abertura - .55) / .35));
   modelo.visible = abertura < .75 && jogando;
@@ -375,5 +410,5 @@ $('carregando').hidden = true; $('jogar').hidden = false;
 requestAnimationFrame(quadro);
 
 // Para testes no console
-window.pipoco = { prog, cam, renderer, atirar, mirar, passo, equipar, mostrarMapa, iniciarFase, treino, avaliar, get mundo() { return mundo; }, get dist() { return dist; }, get desafio() { return desafio; }, get tela() { return tela; }, get pronto() { return recarga <= 0 && !voando && abertura > .9; } };
+window.pipoco = { prog, cam, renderer, atirar, mirar, passo, equipar, mostrarMapa, iniciarFase, treino, avaliar, get mundo() { return mundo; }, get dist() { return dist; }, get alvo() { return alvoAtual(); }, get chefe() { return chefe; }, get desafio() { return desafio; }, get tela() { return tela; }, get pronto() { return recarga <= 0 && !voando && abertura > .9; } };
 }
