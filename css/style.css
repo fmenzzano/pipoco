@@ -57,7 +57,7 @@ body.mirando #distancias,body.mirando #abrirLoja{opacity:0;pointer-events:none}
 [data-tela=jogo] #sair,[data-tela=preparo] #sair,[data-tela=trilha] #nivel{display:flex}
 .emfase #sair{margin-left:auto}
 h1{margin:0;font-size:clamp(76px,25vw,150px);line-height:.9;color:var(--creme);-webkit-text-stroke:14px var(--tinta);paint-order:stroke fill;transform:rotate(-4deg)}
-#versao{order:3;font-size:14px}#intro p{margin:0;padding:10px 18px;border-radius:16px;background:var(--creme)}
+#intro p{margin:0;padding:10px 18px;border-radius:16px;background:var(--creme)}#intro #versao{position:absolute;bottom:calc(6px + var(--b));padding:0 10px;font-size:13px}
 #jogar{width:min(100%,340px);min-height:78px;font-size:32px}
 
 #loja>.ficha{position:absolute;top:calc(12px + var(--t));right:var(--r)}
